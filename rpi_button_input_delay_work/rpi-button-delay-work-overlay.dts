@@ -1,0 +1,69 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-button-delay-work-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for one GPIO button.
+ *
+ * Hardware connection:
+ *
+ *   HW-483 Button:
+ *
+ *       S / OUT  -> GPIO23 / physical pin 16
+ *       + / VCC  -> 3.3V   / physical pin 17
+ *       - / GND  -> GND    / physical pin 20
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * For many button modules:
+ *
+ *   not pressed -> GPIO high
+ *   pressed     -> GPIO low
+ *
+ * So we use active-low:
+ *
+ *   button-gpios = <&gpio 23 1>;
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_button_delay_work: rpi-button-delay-work {
+				compatible = "zale,rpi-button-input-delay-work";
+				status = "okay";
+
+				/*
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "button", GPIOD_IN)
+				 *
+				 * Therefore DTS must provide:
+				 *
+				 *   button-gpios
+				 */
+				button-gpios = <&gpio 23 1>;
+
+				/*
+				 * Software debounce time in milliseconds.
+				 *
+				 * Driver reads this property with:
+				 *
+				 *   of_property_read_u32(dev->of_node,
+				 *                        "debounce-ms",
+				 *                        &debounce_ms);
+				 *
+				 * 20 ms is a common starting value for mechanical buttons.
+				 */
+				debounce-ms = <20>;
+			};
+		};
+	};
+};

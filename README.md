@@ -1,0 +1,1018 @@
+# Raspberry Pi Linux Device Driver Examples
+
+This repository contains a collection of beginner-friendly Linux kernel driver examples developed for Raspberry Pi 5.
+
+The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, I2C client drivers, Industrial I/O, and hardware monitoring.
+
+Each project is designed to demonstrate one or more Linux kernel concepts with readable source code, detailed comments, build instructions, test procedures, and a project-specific README.
+
+---
+
+## 1. Repository Purpose
+
+The purpose of this repository is to provide a progressive learning path for Linux device driver development.
+
+The examples are organized so that a beginner can start with a simple software-only character driver and gradually move toward real Raspberry Pi hardware drivers.
+
+The repository covers:
+
+- Out-of-tree Linux kernel module development
+- Character devices
+- Misc devices
+- `read()`, `write()`, and `ioctl()`
+- Sysfs and module parameters
+- Blocking and non-blocking I/O
+- Wait queues and `poll()`
+- Kernel timers
+- Workqueues and delayed work
+- Kernel threads
+- Completions
+- Platform drivers
+- Device Tree overlays
+- GPIO descriptor APIs
+- GPIO interrupts
+- Software debounce
+- Spinlocks
+- Linux input devices
+- Linux LED devices
+- I2C client drivers
+- ADS1115 ADC access
+- Industrial I/O
+- Hardware monitoring
+
+The examples are intended for learning and experimentation rather than direct production deployment.
+
+---
+
+## 2. Target Platform
+
+The examples were developed and tested with:
+
+- Raspberry Pi 5 Model B
+- Raspberry Pi OS
+- Linux kernel `6.18.34+rpt-rpi-2712`
+- Native compilation on Raspberry Pi
+- Out-of-tree kernel module builds
+- Device Tree overlays compiled with `dtc`
+
+Other Raspberry Pi boards and kernel versions may also work, but small GPIO, Device Tree, kernel API, or configuration changes may be required.
+
+---
+
+## 3. Repository Structure
+
+The repository is divided into four main learning stages:
+
+```text
+Software-Only Driver Fundamentals
+        |
+        v
+Kernel Execution and Synchronization
+        |
+        v
+Platform, GPIO, IRQ, Input, and LED Drivers
+        |
+        v
+I2C, ADS1115, IIO, and Hwmon Drivers
+```
+
+Most project directories contain:
+
+```text
+project_name/
+├── driver_source.c
+├── Makefile
+├── README.md
+├── Device Tree overlay source when required
+├── user-space test program when required
+└── docs/
+    └── project_flow.png
+```
+
+---
+
+## 4. Recommended Learning Roadmap
+
+### Phase 1: Linux Driver Fundamentals
+
+These projects introduce the basic communication path between user space and kernel space.
+
+| Project | Main Topic | Typical User Interface |
+|---|---|---|
+| [`simple_rw`](simple_rw/) | Character device `read()` and `write()` | `/dev/...` |
+| [`simple_sysfs`](simple_sysfs/) | Sysfs attributes | `/sys/class/...` |
+| [`simple_param`](simple_param/) | Kernel module parameters | `/sys/module/.../parameters/` |
+| [`simple_misc_rw`](simple_misc_rw/) | Misc device registration | `/dev/...` |
+| [`simple_private`](simple_private/) | Per-open `file->private_data` | `/dev/...` |
+| [`simple_ioctl`](simple_ioctl/) | IOCTL communication | `/dev/...` |
+| [`simple_blocking`](simple_blocking/) | Blocking read and wait queues | `/dev/...` |
+| [`simple_poll`](simple_poll/) | `poll()`, non-blocking I/O, and wait queues | `/dev/...` |
+
+Recommended order:
+
+```text
+simple_rw
+    |
+    v
+simple_sysfs
+    |
+    v
+simple_param
+    |
+    v
+simple_misc_rw
+    |
+    v
+simple_private
+    |
+    v
+simple_ioctl
+    |
+    v
+simple_blocking
+    |
+    v
+simple_poll
+```
+
+---
+
+### Phase 2: Kernel Execution and Synchronization
+
+These projects demonstrate asynchronous execution and synchronization mechanisms inside the kernel.
+
+| Project | Main Topic |
+|---|---|
+| [`simple_timer`](simple_timer/) | Kernel timer |
+| [`simple_workqueue`](simple_workqueue/) | Workqueue |
+| [`simple_timer_wq`](simple_timer_wq/) | Timer plus workqueue |
+| [`simple_delayed_work`](simple_delayed_work/) | Delayed work |
+| [`simple_kthread`](simple_kthread/) | Kernel thread |
+| [`simple_completion_wq`](simple_completion_wq/) | Completion plus workqueue |
+
+Recommended order:
+
+```text
+simple_timer
+    |
+    v
+simple_workqueue
+    |
+    v
+simple_timer_wq
+    |
+    v
+simple_delayed_work
+    |
+    v
+simple_kthread
+    |
+    v
+simple_completion_wq
+```
+
+Important execution-context differences:
+
+| Mechanism | Execution Context | May Sleep? | Typical Use |
+|---|---|---:|---|
+| Timer callback | Atomic context | No | Schedule time-based kernel activity |
+| Workqueue | Process context | Yes | Deferred operations that may sleep |
+| Delayed work | Process context | Yes | Deferred work after a delay |
+| Kernel thread | Dedicated task context | Yes | Long-running background processing |
+| Completion | Synchronization primitive | Depends on caller | Wait for an operation to finish |
+
+---
+
+### Phase 3: Platform, GPIO, IRQ, Input, and LED Drivers
+
+These projects move from software-only examples to real Raspberry Pi peripherals.
+
+| Project | Main Topic | Linux Subsystem |
+|---|---|---|
+| [`simple_sw_platform`](simple_sw_platform/) | Software-only platform driver | Platform bus |
+| [`rpi_rgb_led`](rpi_rgb_led/) | GPIO-controlled RGB LED | LED subsystem |
+| [`rpi_button_input`](rpi_button_input/) | GPIO button and interrupt | Input subsystem |
+| [`rpi_button_input_delay_work`](rpi_button_input_delay_work/) | GPIO IRQ plus delayed-work debounce | Input subsystem |
+| [`rpi_button_input_delay_work_spin`](rpi_button_input_delay_work_spin/) | Debounce plus spinlock-protected state | Input subsystem |
+| [`rpi_btn_rgb_cycle`](rpi_btn_rgb_cycle/) | Button-controlled RGB color cycle | Platform/GPIO |
+
+Recommended order:
+
+```text
+simple_sw_platform
+    |
+    v
+rpi_rgb_led
+    |
+    v
+rpi_button_input
+    |
+    v
+rpi_button_input_delay_work
+    |
+    v
+rpi_button_input_delay_work_spin
+    |
+    v
+rpi_btn_rgb_cycle
+```
+
+The updated delayed-work button project uses the following names:
+
+```text
+Directory:
+    rpi_button_input_delay_work/
+
+Driver source:
+    rpi_button_input_delay_work.c
+
+Device Tree source:
+    rpi-button-delay-work-overlay.dts
+
+Kernel module:
+    rpi_button_input_delay_work.ko
+
+Device Tree binary:
+    rpi-button-delay-work.dtbo
+
+Platform driver name:
+    rpi_button_input_delay_work
+
+Device Tree compatible string:
+    zale,rpi-button-input-delay-work
+```
+
+This naming avoids conflicts with the earlier `rpi_button_input` project.
+
+---
+
+### Phase 4: I2C, ADS1115, IIO, and Hwmon
+
+These projects demonstrate how the same hardware can be exposed through different Linux subsystems.
+
+| Project | Main Topic | User-Space Interface |
+|---|---|---|
+| [`rpi_ads1115_joystick`](rpi_ads1115_joystick/) | ADS1115 joystick with custom sysfs | `/sys/bus/i2c/devices/...` |
+| [`rpi_ads1115_joystick_input`](rpi_ads1115_joystick_input/) | Joystick through input subsystem | `/dev/input/eventX` |
+| [`rpi_ads1115_joy_rgb_cycle`](rpi_ads1115_joy_rgb_cycle/) | Joystick-controlled RGB LED | Input/GPIO |
+| [`rpi_ads1115_iio`](rpi_ads1115_iio/) | ADS1115 through Industrial I/O | `/sys/bus/iio/devices/iio:deviceX/` |
+| [`rpi_ads1115_hwmon`](rpi_ads1115_hwmon/) | ADS1115 through hwmon | `/sys/class/hwmon/hwmonX/` |
+
+Recommended order:
+
+```text
+rpi_ads1115_joystick
+    |
+    v
+rpi_ads1115_joystick_input
+    |
+    v
+rpi_ads1115_joy_rgb_cycle
+    |
+    v
+rpi_ads1115_iio
+    |
+    v
+rpi_ads1115_hwmon
+```
+
+The ADS1115 examples demonstrate an important Linux driver concept:
+
+```text
+One hardware device
+        |
+        +-- Custom sysfs interface
+        |
+        +-- Linux input subsystem
+        |
+        +-- Industrial I/O subsystem
+        |
+        '-- Hwmon subsystem
+```
+
+The most suitable subsystem depends on how user space is expected to use the device.
+
+---
+
+## 5. Linux Subsystems and Mechanisms Covered
+
+| Subsystem or Mechanism | Example Projects |
+|---|---|
+| Character device | `simple_rw`, `simple_ioctl`, `simple_blocking`, `simple_poll` |
+| Misc device | `simple_misc_rw`, `simple_private` |
+| Sysfs | `simple_sysfs`, `simple_sw_platform`, ADS1115 examples |
+| Module parameters | `simple_param` |
+| Wait queue | `simple_blocking`, `simple_poll` |
+| Polling interface | `simple_poll` |
+| Kernel timer | `simple_timer`, `simple_timer_wq` |
+| Workqueue | `simple_workqueue`, `simple_timer_wq`, `simple_completion_wq` |
+| Delayed work | `simple_delayed_work`, `rpi_button_input_delay_work` |
+| Kernel thread | `simple_kthread` |
+| Completion | `simple_completion_wq` |
+| Platform driver | `simple_sw_platform`, Raspberry Pi GPIO projects |
+| Device Tree | Raspberry Pi GPIO and ADS1115 projects |
+| GPIO descriptor API | RGB LED and button projects |
+| GPIO interrupt | Button projects |
+| Spinlock | `rpi_button_input_delay_work_spin` |
+| Input subsystem | Button and joystick input projects |
+| LED subsystem | `rpi_rgb_led` |
+| I2C client driver | ADS1115 projects |
+| Industrial I/O | `rpi_ads1115_iio` |
+| Hardware monitoring | `rpi_ads1115_hwmon` |
+
+---
+
+## 6. Hardware Requirements
+
+### Base Platform
+
+You need:
+
+- Raspberry Pi 5 or another compatible Raspberry Pi
+- Raspberry Pi OS
+- Kernel headers matching the running kernel
+- GNU Make
+- GCC
+- Device Tree Compiler
+- Root privileges for loading kernel modules and overlays
+
+### Optional Hardware
+
+Depending on the project, you may also need:
+
+- RGB LED module
+- Push-button module
+- ADS1115 analog-to-digital converter
+- Analog joystick module
+- Jumper wires
+- Breadboard when required by the selected hardware module
+
+Raspberry Pi does not provide a built-in general-purpose analog-to-digital converter. The ADS1115 is therefore used to read analog joystick X and Y signals.
+
+---
+
+## 7. Install Build Dependencies
+
+Update the package list:
+
+```bash
+sudo apt update
+```
+
+Install common build tools:
+
+```bash
+sudo apt install build-essential device-tree-compiler
+```
+
+Install matching Raspberry Pi kernel headers if they are not already present.
+
+Verify the running kernel:
+
+```bash
+uname -r
+```
+
+Verify the kernel build directory:
+
+```bash
+ls /lib/modules/$(uname -r)/build
+```
+
+Verify the Device Tree Compiler:
+
+```bash
+dtc --version
+```
+
+Some projects require additional user-space test tools.
+
+For input-device testing:
+
+```bash
+sudo apt install evtest
+```
+
+---
+
+## 8. Common Kernel Module Build Flow
+
+Enter a project directory:
+
+```bash
+cd project_name
+```
+
+Build the project:
+
+```bash
+make
+```
+
+For a software-only driver, the main output is normally:
+
+```text
+driver_name.ko
+```
+
+Load the module:
+
+```bash
+sudo insmod driver_name.ko
+```
+
+Check the loaded module:
+
+```bash
+lsmod | grep driver_name
+```
+
+View recent kernel messages:
+
+```bash
+dmesg | tail -n 50
+```
+
+Watch kernel messages continuously:
+
+```bash
+sudo dmesg -w
+```
+
+Unload the module:
+
+```bash
+sudo rmmod driver_name
+```
+
+Clean generated build files:
+
+```bash
+make clean
+```
+
+The common out-of-tree build command used by the Makefiles is:
+
+```bash
+make -C /lib/modules/$(uname -r)/build M=$(pwd) modules
+```
+
+---
+
+## 9. Device Tree Overlay Build Flow
+
+Hardware projects normally build two files:
+
+```text
+driver_name.ko
+overlay_name.dtbo
+```
+
+Build both outputs:
+
+```bash
+make
+```
+
+Build only the kernel module when supported:
+
+```bash
+make modules
+```
+
+Build only the Device Tree overlay when supported:
+
+```bash
+make dtbo
+```
+
+There are two common ways to load a Device Tree overlay.
+
+---
+
+## 10. Method 1: Temporary Runtime Overlay Loading
+
+Runtime loading is convenient during driver development because it does not require copying the overlay to the boot overlay directory or rebooting the Raspberry Pi.
+
+Build the overlay:
+
+```bash
+make dtbo
+```
+
+Load the generated `.dtbo` file directly from the current project directory:
+
+```bash
+sudo dtoverlay ./overlay_name.dtbo
+```
+
+For example:
+
+```bash
+sudo dtoverlay ./rpi-button-delay-work.dtbo
+```
+
+This method directly loads the file specified in the command.
+
+It does not require:
+
+```bash
+sudo cp overlay_name.dtbo /boot/firmware/overlays/
+```
+
+List runtime-loaded overlays:
+
+```bash
+sudo dtoverlay -l
+```
+
+Load the corresponding kernel module:
+
+```bash
+sudo insmod driver_name.ko
+```
+
+For the updated delayed-work button project:
+
+```bash
+sudo dtoverlay ./rpi-button-delay-work.dtbo
+sudo insmod rpi_button_input_delay_work.ko
+```
+
+Before removing the overlay, first stop user-space programs that are using the device.
+
+Then unload the kernel module:
+
+```bash
+sudo rmmod driver_name
+```
+
+Remove the most recently loaded overlay:
+
+```bash
+sudo dtoverlay -r
+```
+
+You may also remove an overlay using the identifier shown by:
+
+```bash
+sudo dtoverlay -l
+```
+
+Example:
+
+```bash
+sudo dtoverlay -r 0
+```
+
+Runtime-loaded overlays are temporary and normally disappear after reboot.
+
+Not every overlay or bound driver can be safely removed at runtime. Always unload the corresponding driver before attempting to remove its overlay.
+
+---
+
+## 11. Method 2: Persistent Boot-Time Overlay Loading
+
+Boot-time loading is appropriate when the hardware should be created automatically whenever the Raspberry Pi starts.
+
+Build the overlay:
+
+```bash
+make dtbo
+```
+
+Copy the generated `.dtbo` file to the Raspberry Pi overlay directory:
+
+```bash
+sudo cp overlay_name.dtbo /boot/firmware/overlays/
+```
+
+Edit the boot configuration:
+
+```bash
+sudo nano /boot/firmware/config.txt
+```
+
+Add:
+
+```text
+dtoverlay=overlay_name
+```
+
+Do not include the `.dtbo` extension in `config.txt`.
+
+For the updated delayed-work button project:
+
+```bash
+sudo cp rpi-button-delay-work.dtbo /boot/firmware/overlays/
+```
+
+Add:
+
+```text
+dtoverlay=rpi-button-delay-work
+```
+
+Reboot:
+
+```bash
+sudo reboot
+```
+
+After reboot, load the kernel module:
+
+```bash
+sudo insmod rpi_button_input_delay_work.ko
+```
+
+The boot-time method differs from the runtime method:
+
+| Runtime Loading | Boot-Time Loading |
+|---|---|
+| Loads a `.dtbo` file directly | Loads an installed overlay by name |
+| No copy required | Copies the file to `/boot/firmware/overlays/` |
+| No reboot required | Reboot required |
+| Temporary | Persistent across reboots |
+| Best for development | Best for regular use |
+
+---
+
+## 12. Loading an Installed Overlay by Name at Runtime
+
+A third command form is also possible after the overlay has been copied to the standard overlay directory.
+
+Install the overlay:
+
+```bash
+sudo cp overlay_name.dtbo /boot/firmware/overlays/
+```
+
+Then load it by name:
+
+```bash
+sudo dtoverlay overlay_name
+```
+
+For example:
+
+```bash
+sudo cp rpi-button-delay-work.dtbo /boot/firmware/overlays/
+sudo dtoverlay rpi-button-delay-work
+```
+
+The distinction is:
+
+```text
+sudo dtoverlay ./overlay_name.dtbo
+    -> Load a specific file from the current directory.
+
+sudo dtoverlay overlay_name
+    -> Search for an installed overlay by name.
+```
+
+For normal development, direct runtime loading from the build directory is usually the fastest workflow.
+
+---
+
+## 13. Verify Device Tree and Driver Binding
+
+After loading an overlay, check kernel messages:
+
+```bash
+dmesg | tail -n 50
+```
+
+Check platform devices:
+
+```bash
+ls /sys/bus/platform/devices/
+```
+
+Check I2C devices:
+
+```bash
+ls /sys/bus/i2c/devices/
+```
+
+Check input devices:
+
+```bash
+cat /proc/bus/input/devices
+```
+
+Check IIO devices:
+
+```bash
+ls /sys/bus/iio/devices/
+```
+
+Check hwmon devices:
+
+```bash
+ls /sys/class/hwmon/
+```
+
+The exact path depends on the project and subsystem.
+
+Refer to the README inside each project directory for the expected device name and test procedure.
+
+---
+
+## 14. Device Tree Matching
+
+A Device Tree platform or I2C device binds to a driver through a matching `compatible` string.
+
+Example Device Tree node:
+
+```dts
+compatible = "vendor,device-name";
+```
+
+Example driver match table:
+
+```c
+static const struct of_device_id device_of_match[] = {
+    {
+        .compatible = "vendor,device-name",
+    },
+    {
+        /* sentinel */
+    }
+};
+```
+
+Matching flow:
+
+```text
+Device Tree compatible string
+        |
+        v
+Driver of_match_table
+        |
+        v
+Linux calls probe()
+```
+
+The strings must match exactly.
+
+For the updated delayed-work button driver:
+
+```text
+Device Tree:
+    compatible = "zale,rpi-button-input-delay-work";
+
+Driver:
+    .compatible = "zale,rpi-button-input-delay-work"
+```
+
+---
+
+## 15. Common GPIO Property Naming Rule
+
+The GPIO descriptor API derives the Device Tree property name from the connection name.
+
+Driver:
+
+```c
+devm_gpiod_get(dev, "button", GPIOD_IN);
+```
+
+Expected Device Tree property:
+
+```dts
+button-gpios = <...>;
+```
+
+Naming relationship:
+
+```text
+Connection name:
+    "button"
+
+Device Tree property:
+    button-gpios
+```
+
+The same rule applies to names such as:
+
+```text
+red       -> red-gpios
+green     -> green-gpios
+blue      -> blue-gpios
+reset     -> reset-gpios
+```
+
+---
+
+## 16. Common Test Tools
+
+### Kernel Messages
+
+```bash
+sudo dmesg -w
+```
+
+### Input Devices
+
+```bash
+sudo evtest
+```
+
+### Sysfs
+
+```bash
+find /sys -name "*device_name*" 2>/dev/null
+```
+
+### Character Devices
+
+```bash
+ls -l /dev/
+```
+
+### I2C Devices
+
+```bash
+ls /sys/bus/i2c/devices/
+```
+
+Optional I2C utilities:
+
+```bash
+sudo apt install i2c-tools
+```
+
+Example:
+
+```bash
+sudo i2cdetect -y 1
+```
+
+### IIO Devices
+
+```bash
+ls /sys/bus/iio/devices/
+```
+
+### Hwmon Devices
+
+```bash
+ls /sys/class/hwmon/
+```
+
+---
+
+## 17. Important Safety Notes
+
+### Raspberry Pi GPIO Voltage
+
+Raspberry Pi GPIO uses 3.3 V logic.
+
+Do not directly apply 5 V to a Raspberry Pi GPIO pin.
+
+### Kernel Module Stability
+
+A kernel driver runs in kernel space.
+
+A serious programming error may:
+
+- Freeze the system
+- Trigger a kernel warning
+- Cause a kernel panic
+- Corrupt kernel memory
+- Require a reboot
+
+Test new code carefully and keep another terminal available for logs and recovery.
+
+### Driver Removal
+
+Before unloading a driver:
+
+1. Stop user-space programs using the device.
+2. Close open device files.
+3. Stop tools such as `evtest`.
+4. Unload the kernel module.
+5. Remove the runtime overlay only after the driver is detached.
+
+---
+
+## 18. Notes and Limitations
+
+These drivers are educational examples.
+
+They intentionally keep the code small and readable so that the main Linux driver concepts remain visible.
+
+Production drivers may additionally require:
+
+- Complete hardware configuration support
+- Runtime power management
+- System suspend and resume support
+- Clock and regulator management
+- Device Tree binding schemas
+- Multi-device support
+- Extensive error recovery
+- Concurrency and stress testing
+- Security review
+- Kernel coding-style validation
+- Upstream subsystem review
+- Long-term kernel API compatibility
+
+The ADS1115 examples are intended to demonstrate driver architecture and subsystem integration. They are not intended to replace the official in-kernel ADS1115 driver for production use.
+
+---
+
+## 19. Build Output and Git
+
+Kernel module builds generate many temporary files, including:
+
+```text
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+Module.symvers
+modules.order
+.dtbo
+```
+
+These generated files should normally not be committed to Git.
+
+A root `.gitignore` is recommended.
+
+Example:
+
+```gitignore
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+*.dtbo
+
+Module.symvers
+modules.order
+
+.tmp_versions/
+.cache.mk
+```
+
+---
+
+## 20. Suggested Study Method
+
+For each project:
+
+1. Read the project README.
+2. Study the architecture flow diagram.
+3. Read the Device Tree overlay first when hardware is involved.
+4. Compare the Device Tree `compatible` string with the driver match table.
+5. Follow the driver's `probe()` or module initialization flow.
+6. Build the project.
+7. Load the overlay when required.
+8. Load the kernel module.
+9. Watch `dmesg`.
+10. Test the user-space interface.
+11. Unload the module.
+12. Remove the runtime overlay when applicable.
+13. Modify one behavior and test again.
+
+Useful experiments include:
+
+- Change a module parameter.
+- Change a sysfs value.
+- Change a debounce interval.
+- Change a GPIO pin.
+- Change a reported input key.
+- Add a new ioctl command.
+- Add another sysfs attribute.
+- Add a second button or LED.
+- Compare custom sysfs, input, IIO, and hwmon interfaces.
+
+---
+
+## 21. Key Takeaways
+
+- Linux drivers should use the subsystem that best matches the hardware purpose.
+- Device Tree describes hardware; the driver implements behavior.
+- The Device Tree `compatible` string connects a device node to a driver.
+- Out-of-tree modules are built against the currently running kernel headers.
+- Runtime overlay loading is useful for rapid driver development.
+- Boot-time overlay loading is useful for persistent hardware configuration.
+- Direct runtime loading with `sudo dtoverlay ./name.dtbo` does not require copying the file.
+- Loading an overlay by name requires it to be available in the standard overlay directory.
+- GPIO descriptor APIs handle GPIO ownership, direction, and active polarity.
+- Hard IRQ handlers should remain short.
+- Workqueues and delayed work move slower processing into process context.
+- The Linux input subsystem creates `/dev/input/eventX`.
+- IIO and hwmon provide standardized interfaces for sensor and measurement devices.
+- Individual project READMEs contain exact build, installation, and test steps.
+
+---
+
+## 22. License
+
+This repository is intended to use the GNU General Public License version 2.0.
+
+See the root `LICENSE` file for the complete license text.

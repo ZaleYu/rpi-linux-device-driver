@@ -1,0 +1,62 @@
+# Linux kernel module build output
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.order
+*.symvers
+*.cmd
+
+# Generated Device Tree overlay binaries
+*.dtbo
+
+# Kernel build metadata
+Module.symvers
+modules.order
+
+# Kernel build directories and temporary files
+.tmp_versions/
+.cache.mk
+.*.cmd
+
+# Dependency files
+*.d
+
+# Debug and analysis output
+*.map
+*.lst
+*.elf
+*.bin
+*.hex
+
+# User-space test application binaries
+test_app
+test_*_app
+*.out
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.code-workspace
+
+# Vim temporary files
+*.swp
+*.swo
+*~
+
+# Emacs temporary files
+\#*\#
+.#*
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+
+# Archives and backup files
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.bak
+*.orig

@@ -1,0 +1,117 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-ads1115-joystick-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   ADS1115 + Joystick module
+ *
+ * Hardware connection:
+ *
+ *   ADS1115:
+ *
+ *       VDD   -> Raspberry Pi 3.3V
+ *       GND   -> Raspberry Pi GND
+ *       SDA   -> Raspberry Pi GPIO2 / Pin 3
+ *       SCL   -> Raspberry Pi GPIO3 / Pin 5
+ *       ADDR  -> GND
+ *       ALERT -> not connected
+ *
+ *   Joystick:
+ *
+ *       VCC / +5V -> Raspberry Pi 3.3V
+ *       GND       -> Raspberry Pi GND
+ *       VRx       -> ADS1115 A0
+ *       VRy       -> ADS1115 A1
+ *       SW        -> Raspberry Pi GPIO24 / Pin 18
+ *
+ * ADS1115 I2C address:
+ *
+ *   ADDR -> GND  => 0x48
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * Joystick SW is usually active-low:
+ *
+ *   not pressed -> high
+ *   pressed     -> low
+ *
+ * So:
+ *
+ *   sw-gpios = <&gpio 24 1>;
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Configure GPIO24 as input with pull-up.
+	 *
+	 * brcm,function:
+	 *
+	 *   0 = input
+	 *
+	 * brcm,pull:
+	 *
+	 *   0 = no pull
+	 *   1 = pull-down
+	 *   2 = pull-up
+	 */
+	fragment@0 {
+		target = <&gpio>;
+
+		__overlay__ {
+			joystick_sw_pins: joystick_sw_pins {
+				brcm,pins = <24>;
+				brcm,function = <0>;
+				brcm,pull = <2>;
+			};
+		};
+	};
+
+	/*
+	 * Add an I2C client device under Raspberry Pi I2C bus.
+	 *
+	 * On Raspberry Pi, &i2c_arm usually maps to I2C bus 1:
+	 *
+	 *   /dev/i2c-1
+	 */
+	fragment@1 {
+		target = <&i2c_arm>;
+
+		__overlay__ {
+			status = "okay";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			joystick_adc: joystick-adc@48 {
+				compatible = "zale,rpi-ads1115-joystick";
+				reg = <0x48>;
+				status = "okay";
+
+				/*
+				 * Apply GPIO24 input pull-up configuration.
+				 */
+				pinctrl-names = "default";
+				pinctrl-0 = <&joystick_sw_pins>;
+
+				/*
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "sw", GPIOD_IN)
+				 *
+				 * Therefore property must be:
+				 *
+				 *   sw-gpios
+				 */
+				sw-gpios = <&gpio 24 1>;
+			};
+		};
+	};
+};

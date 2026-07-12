@@ -1,0 +1,122 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-ads1115-joy-rgb-cycle-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   ADS1115 + Joystick + RGB LED
+ *
+ * Hardware connection:
+ *
+ *   ADS1115:
+ *
+ *       VDD   -> Raspberry Pi 3.3V
+ *       GND   -> Raspberry Pi GND
+ *       SDA   -> Raspberry Pi GPIO2 / Pin 3
+ *       SCL   -> Raspberry Pi GPIO3 / Pin 5
+ *       ADDR  -> GND
+ *       ALERT -> not connected
+ *
+ *   Joystick:
+ *
+ *       VCC / +5V -> Raspberry Pi 3.3V
+ *       GND       -> Raspberry Pi GND
+ *       VRx       -> ADS1115 A0
+ *       VRy       -> ADS1115 A1
+ *
+ *   RGB LED:
+ *
+ *       R  -> GPIO17 / physical pin 11
+ *       G  -> GPIO27 / physical pin 13
+ *       B  -> GPIO22 / physical pin 15
+ *       -  -> GND
+ *
+ * ADS1115 I2C address:
+ *
+ *   ADDR -> GND => 0x48
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * RGB LED assumption:
+ *
+ *   common-cathode RGB LED
+ *   common pin "-" connects to GND
+ *   GPIO high turns LED on
+ *
+ * Therefore RGB GPIOs use GPIO_ACTIVE_HIGH.
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Add custom I2C client under Raspberry Pi I2C bus.
+	 *
+	 * On Raspberry Pi, &i2c_arm usually maps to:
+	 *
+	 *   /dev/i2c-1
+	 */
+	fragment@0 {
+		target = <&i2c_arm>;
+
+		__overlay__ {
+			status = "okay";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			joy_rgb_adc: joy-rgb-adc@48 {
+				compatible = "zale,rpi-ads1115-joy-rgb-cycle";
+				reg = <0x48>;
+				status = "okay";
+
+				/*
+				 * RGB LED GPIO outputs.
+				 *
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "red", ...)
+				 *   devm_gpiod_get(dev, "green", ...)
+				 *   devm_gpiod_get(dev, "blue", ...)
+				 *
+				 * Therefore DTS properties must be:
+				 *
+				 *   red-gpios
+				 *   green-gpios
+				 *   blue-gpios
+				 */
+				red-gpios = <&gpio 17 0>;
+				green-gpios = <&gpio 27 0>;
+				blue-gpios = <&gpio 22 0>;
+
+				/*
+				 * Polling interval for reading joystick X/Y.
+				 *
+				 * 50 ms = 20 polls per second.
+				 */
+				poll-interval-ms = <50>;
+
+				/*
+				 * Deadzone around calibrated center.
+				 *
+				 * If abs(x - x_center) >= deadzone
+				 * or abs(y - y_center) >= deadzone,
+				 * the driver treats joystick as moved.
+				 */
+				deadzone = <2500>;
+
+				/*
+				 * Number of samples used during initial center calibration.
+				 *
+				 * Do not touch joystick while loading the driver.
+				 */
+				calibration-samples = <8>;
+			};
+		};
+	};
+};

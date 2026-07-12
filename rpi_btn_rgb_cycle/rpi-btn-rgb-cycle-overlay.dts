@@ -1,0 +1,116 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-btn-rgb-cycle-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   one RGB LED + one button
+ *
+ * Hardware connection:
+ *
+ *   RGB LED:
+ *
+ *       R  -> GPIO17 / physical pin 11
+ *       G  -> GPIO27 / physical pin 13
+ *       B  -> GPIO22 / physical pin 15
+ *       -  -> GND
+ *
+ *   HW-483 Button:
+ *
+ *       S / OUT  -> GPIO23 / physical pin 16
+ *       + / VCC  -> 3.3V   / physical pin 17
+ *       - / GND  -> GND    / physical pin 20
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * RGB LED assumption:
+ *
+ *   common-cathode RGB LED
+ *   common pin "-" connects to GND
+ *   GPIO high turns LED on
+ *
+ * Therefore:
+ *
+ *   red-gpios   = <&gpio 17 0>;
+ *   green-gpios = <&gpio 27 0>;
+ *   blue-gpios  = <&gpio 22 0>;
+ *
+ * Button assumption:
+ *
+ *   many button modules are active-low
+ *
+ *   not pressed -> GPIO high
+ *   pressed     -> GPIO low
+ *
+ * Therefore:
+ *
+ *   button-gpios = <&gpio 23 1>;
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_btn_rgb_cycle: rpi-btn-rgb-cycle {
+				compatible = "zale,rpi-btn-rgb-cycle";
+				status = "okay";
+
+				/*
+				 * RGB LED GPIO outputs.
+				 *
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "red", ...)
+				 *   devm_gpiod_get(dev, "green", ...)
+				 *   devm_gpiod_get(dev, "blue", ...)
+				 *
+				 * Therefore DTS properties must be:
+				 *
+				 *   red-gpios
+				 *   green-gpios
+				 *   blue-gpios
+				 */
+				red-gpios = <&gpio 17 0>;
+				green-gpios = <&gpio 27 0>;
+				blue-gpios = <&gpio 22 0>;
+
+				/*
+				 * Button GPIO input.
+				 *
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "button", GPIOD_IN)
+				 *
+				 * Therefore DTS property must be:
+				 *
+				 *   button-gpios
+				 *
+				 * GPIO23 active-low:
+				 *
+				 *   physical low  -> logical 1 -> pressed
+				 *   physical high -> logical 0 -> released
+				 */
+				button-gpios = <&gpio 23 1>;
+
+				/*
+				 * Software debounce time.
+				 *
+				 * Driver reads this property by:
+				 *
+				 *   of_property_read_u32(dev->of_node,
+				 *                        "debounce-ms",
+				 *                        &debounce_ms);
+				 */
+				debounce-ms = <20>;
+			};
+		};
+	};
+};

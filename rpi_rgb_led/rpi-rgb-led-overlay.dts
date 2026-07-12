@@ -1,0 +1,74 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-rgb-led-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for custom RGB LED driver.
+ *
+ * Hardware connection:
+ *
+ *   RGB LED R  -> GPIO17 / physical pin 11
+ *   RGB LED G  -> GPIO27 / physical pin 13
+ *   RGB LED B  -> GPIO22 / physical pin 15
+ *   RGB LED -  -> GND
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * For common-cathode RGB LED:
+ *
+ *   Common pin "-" connects to GND.
+ *   GPIO output HIGH turns LED on.
+ *   Use flag 0.
+ *
+ * For common-anode RGB LED:
+ *
+ *   Common pin "+" connects to 3.3V.
+ *   GPIO output LOW turns LED on.
+ *   Use flag 1.
+ */
+
+ / {
+	/*
+	 * Raspberry Pi overlays often use brcm,bcm2835 as a generic
+	 * Raspberry Pi compatible string.
+	 *
+	 * Raspberry Pi 5 is BCM2712 based, but the overlay mechanism still
+	 * supports this style.
+	 */
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_rgb_led: rpi-rgb-led {
+				compatible = "zale,rpi-rgb-led";
+				status = "okay";
+
+				/*
+				 * Property name rule:
+				 *
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "red", ...)
+				 *
+				 * Device Tree must provide:
+				 *
+				 *   red-gpios = <...>;
+				 *
+				 * The third cell is GPIO flag:
+				 *
+				 *   0 = active high
+				 *   1 = active low
+				 */
+				red-gpios = <&gpio 17 0>;
+				green-gpios = <&gpio 27 0>;
+				blue-gpios = <&gpio 22 0>;
+			};
+		};
+	};
+};

@@ -1,0 +1,75 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-button-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for one GPIO button.
+ *
+ * Hardware connection:
+ *
+ *   HW-483 Button:
+ *
+ *       S / OUT  -> GPIO23 / physical pin 16
+ *       + / VCC  -> 3.3V   / physical pin 17
+ *       - / GND  -> GND    / physical pin 20
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * For many button modules:
+ *
+ *   not pressed -> GPIO high
+ *   pressed     -> GPIO low
+ *
+ * So we use active-low:
+ *
+ *   button-gpios = <&gpio 23 1>;
+ *
+ * With GPIO_ACTIVE_LOW, the driver sees:
+ *
+ *   pressed     -> logical 1
+ *   not pressed -> logical 0
+ */
+
+/ {
+	/*
+	 * Raspberry Pi overlay compatible.
+	 *
+	 * This style is commonly used for Raspberry Pi overlays.
+	 */
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_button: rpi-button {
+				compatible = "zale,rpi-button-input";
+				status = "okay";
+
+				/*
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "button", GPIOD_IN)
+				 *
+				 * Therefore DTS must provide:
+				 *
+				 *   button-gpios
+				 *
+				 * Format:
+				 *
+				 *   <&gpio GPIO_NUMBER GPIO_FLAG>
+				 *
+				 * Here:
+				 *
+				 *   GPIO23
+				 *   active-low
+				 */
+				button-gpios = <&gpio 23 1>;
+			};
+		};
+	};
+};

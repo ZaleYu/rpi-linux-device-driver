@@ -1,0 +1,102 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-button-spin-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for one GPIO button.
+ *
+ * This overlay is for:
+ *
+ *   rpi_button_input_spin.c
+ *
+ * Hardware connection:
+ *
+ *   HW-483 Button:
+ *
+ *       S / OUT  -> GPIO23 / physical pin 16
+ *       + / VCC  -> 3.3V   / physical pin 17
+ *       - / GND  -> GND    / physical pin 20
+ *
+ * GPIO flag:
+ *
+ *   0 = GPIO_ACTIVE_HIGH
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * For many button modules:
+ *
+ *   not pressed -> GPIO high
+ *   pressed     -> GPIO low
+ *
+ * So we use active-low:
+ *
+ *   button-gpios = <&gpio 23 1>;
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Configure GPIO23 as input with pull-up.
+	 *
+	 * brcm,function:
+	 *
+	 *   0 = input
+	 *
+	 * brcm,pull:
+	 *
+	 *   0 = no pull
+	 *   1 = pull-down
+	 *   2 = pull-up
+	 */
+	fragment@0 {
+		target = <&gpio>;
+
+		__overlay__ {
+			button_spin_pins: button_spin_pins {
+				brcm,pins = <23>;
+				brcm,function = <0>;
+				brcm,pull = <2>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_button_spin: rpi-button-spin {
+				compatible = "zale,rpi-button-input-spin";
+				status = "okay";
+
+				/*
+				 * Apply GPIO23 pull-up configuration.
+				 */
+				pinctrl-names = "default";
+				pinctrl-0 = <&button_spin_pins>;
+
+				/*
+				 * Driver calls:
+				 *
+				 *   devm_gpiod_get(dev, "button", GPIOD_IN)
+				 *
+				 * Therefore DTS must provide:
+				 *
+				 *   button-gpios
+				 */
+				button-gpios = <&gpio 23 1>;
+
+				/*
+				 * Software debounce time in milliseconds.
+				 *
+				 * Driver reads this property with:
+				 *
+				 *   of_property_read_u32(dev->of_node,
+				 *                        "debounce-ms",
+				 *                        &debounce_ms);
+				 */
+				debounce-ms = <20>;
+			};
+		};
+	};
+};

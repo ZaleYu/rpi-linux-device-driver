@@ -1,0 +1,73 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-ads1115-iio-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   ADS1115 simplified IIO driver
+ *
+ * Hardware connection:
+ *
+ *   ADS1115:
+ *
+ *       VDD   -> Raspberry Pi 3.3V
+ *       GND   -> Raspberry Pi GND
+ *       SDA   -> Raspberry Pi GPIO2 / Pin 3
+ *       SCL   -> Raspberry Pi GPIO3 / Pin 5
+ *       ADDR  -> GND
+ *       ALERT -> not connected
+ *
+ *   Analog sensor:
+ *
+ *       Analog output -> ADS1115 A0
+ *
+ * ADS1115 I2C address:
+ *
+ *   ADDR -> GND  => 0x48
+ *
+ * This overlay creates one I2C client device:
+ *
+ *   bus     : I2C1 / i2c_arm
+ *   address : 0x48
+ *   driver  : compatible = "zale,rpi-ads1115-iio"
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Add ADS1115 custom IIO device under Raspberry Pi I2C bus.
+	 *
+	 * On Raspberry Pi, &i2c_arm usually maps to:
+	 *
+	 *   /dev/i2c-1
+	 */
+	fragment@0 {
+		target = <&i2c_arm>;
+
+		__overlay__ {
+			status = "okay";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			ads1115_iio: ads1115-iio@48 {
+				compatible = "zale,rpi-ads1115-iio";
+				reg = <0x48>;
+				status = "okay";
+
+				/*
+				 * This simplified driver currently assumes:
+				 *
+				 *   AIN0 single-ended input only
+				 *   PGA +/-4.096V
+				 *   128 SPS
+				 *
+				 * Therefore no extra channel properties are needed.
+				 */
+			};
+		};
+	};
+};
