@@ -1,6 +1,6 @@
 # Raspberry Pi Linux Device Driver Examples
 
-This repository contains a collection of beginner-friendly Linux kernel driver examples developed for Raspberry Pi 5.
+This repository contains a collection of Linux kernel driver examples developed for Raspberry Pi 5.
 
 The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, I2C client drivers, Industrial I/O, and hardware monitoring.
 
