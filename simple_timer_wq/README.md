@@ -152,11 +152,6 @@ inside the workqueue function.
 | `simple_timer_wq_drv.c` | Linux kernel module using timer + workqueue |
 | `Makefile` | Build, load, unload, test, log, and clean commands |
 | `README.md` | Project documentation |
-
-Optional future file:
-
-| File | Description |
-|---|---|
 | `docs/timer_workqueue_flow.png` | Flow diagram for GitHub documentation |
 
 ---

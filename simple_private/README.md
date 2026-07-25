@@ -98,7 +98,9 @@ simple_private_driver/
 ├── simple_private_drv.c
 ├── test_private_app.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── private_data_flow.png
 ```
 
 | File | Description |
@@ -107,6 +109,7 @@ simple_private_driver/
 | `test_private_app.c` | User-space test application |
 | `Makefile` | Builds the kernel module and user-space test app |
 | `README.md` | This document |
+| `docs/private_data_flow.png` | Architecture diagram |
 
 ---
 

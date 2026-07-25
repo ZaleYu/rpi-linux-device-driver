@@ -100,7 +100,9 @@ simple_ioctl_driver/
 ├── simple_ioctl.h
 ├── test_ioctl_app.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── ioctl_flow.png
 ```
 
 | File | Description |
@@ -110,6 +112,7 @@ simple_ioctl_driver/
 | `test_ioctl_app.c` | User-space ioctl test application |
 | `Makefile` | Builds the kernel module and user-space test app |
 | `README.md` | This document |
+| `docs/ioctl_flow.png` | Architecture diagram |
 
 ---
 

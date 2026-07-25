@@ -95,7 +95,9 @@ module_param_array()
 simple_param_driver/
 ├── simple_param_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── module_param_flow.png
 ```
 
 | File | Description |
@@ -103,6 +105,7 @@ simple_param_driver/
 | `simple_param_drv.c` | Kernel module parameter example |
 | `Makefile` | Builds, loads, tests, and cleans the module |
 | `README.md` | This document |
+| `docs/module_param_flow.png` | Architecture diagram |
 
 ---
 

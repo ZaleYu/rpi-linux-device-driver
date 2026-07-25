@@ -77,7 +77,9 @@ The goal is to study the platform driver framework first.
 simple_sw_platform_driver/
 ├── simple_sw_platform_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── platform_driver_flow.png
 ```
 
 | File | Description |
@@ -85,6 +87,7 @@ simple_sw_platform_driver/
 | `simple_sw_platform_drv.c` | Software-only Linux platform driver example |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the module |
 | `README.md` | This document |
+| `docs/platform_driver_flow.png` | Architecture diagram |
 
 ---
 

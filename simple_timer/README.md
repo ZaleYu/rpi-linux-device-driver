@@ -189,6 +189,7 @@ After this, `tick_count` should start increasing again.
 | `simple_timer_drv.c` | Linux character driver with a kernel timer |
 | `Makefile` | Builds, loads, unloads, tests, logs, and cleans the module |
 | `README.md` | Project documentation |
+| `docs/timer_flow.png` | Architecture diagram |
 
 ---
 

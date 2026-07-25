@@ -102,7 +102,9 @@ simple_poll_driver/
 ├── simple_poll_drv.c
 ├── test_poll_app.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── poll_flow.png
 ```
 
 | File | Description |
@@ -111,6 +113,7 @@ simple_poll_driver/
 | `test_poll_app.c` | User-space application that waits with `poll()` |
 | `Makefile` | Builds the kernel module and user-space test app |
 | `README.md` | This document |
+| `docs/poll_flow.png` | Architecture diagram |
 
 ---
 

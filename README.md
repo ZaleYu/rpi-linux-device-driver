@@ -2,7 +2,7 @@
 
 This repository contains a collection of Linux kernel driver examples developed for Raspberry Pi 5.
 
-The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, I2C client drivers, Industrial I/O, and hardware monitoring.
+The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, PWM, I2C client drivers, Industrial I/O direct mode, triggered buffers, threshold events, and hardware monitoring.
 
 Each project is designed to demonstrate one or more Linux kernel concepts with readable source code, detailed comments, build instructions, test procedures, and a project-specific README.
 
@@ -35,9 +35,12 @@ The repository covers:
 - Spinlocks
 - Linux input devices
 - Linux LED devices
+- Linux PWM consumers and hardware brightness control
 - I2C client drivers
 - ADS1115 ADC access
-- Industrial I/O
+- Industrial I/O direct mode
+- IIO hardware triggers and triggered buffers
+- IIO threshold events
 - Hardware monitoring
 
 The examples are intended for learning and experimentation rather than direct production deployment.
@@ -70,10 +73,10 @@ Software-Only Driver Fundamentals
 Kernel Execution and Synchronization
         |
         v
-Platform, GPIO, IRQ, Input, and LED Drivers
+Platform, GPIO, IRQ, Input, LED, and PWM Drivers
         |
         v
-I2C, ADS1115, IIO, and Hwmon Drivers
+I2C, ADS1115, IIO Buffer/Event, and Hwmon Drivers
 ```
 
 Most project directories contain:
@@ -183,14 +186,15 @@ Important execution-context differences:
 
 ---
 
-### Phase 3: Platform, GPIO, IRQ, Input, and LED Drivers
+### Phase 3: Platform, GPIO, IRQ, Input, LED, and PWM Drivers
 
-These projects move from software-only examples to real Raspberry Pi peripherals.
+These projects move from software-only examples to real Raspberry Pi peripherals and then add hardware PWM brightness control.
 
 | Project | Main Topic | Linux Subsystem |
 |---|---|---|
 | [`simple_sw_platform`](simple_sw_platform/) | Software-only platform driver | Platform bus |
 | [`rpi_rgb_led`](rpi_rgb_led/) | GPIO-controlled RGB LED | LED subsystem |
+| [`rpi_rgb_led_pwm`](rpi_rgb_led_pwm/) | RGB LED brightness with Raspberry Pi 5 RP1 PWM | PWM + LED subsystem |
 | [`rpi_button_input`](rpi_button_input/) | GPIO button and interrupt | Input subsystem |
 | [`rpi_button_input_delay_work`](rpi_button_input_delay_work/) | GPIO IRQ plus delayed-work debounce | Input subsystem |
 | [`rpi_button_input_delay_work_spin`](rpi_button_input_delay_work_spin/) | Debounce plus spinlock-protected state | Input subsystem |
@@ -205,6 +209,9 @@ simple_sw_platform
 rpi_rgb_led
     |
     v
+rpi_rgb_led_pwm
+    |
+    v
 rpi_button_input
     |
     v
@@ -215,6 +222,27 @@ rpi_button_input_delay_work_spin
     |
     v
 rpi_btn_rgb_cycle
+```
+
+The PWM project adds another important hardware-control path:
+
+```text
+LED brightness 0..255
+        |
+        v
+Linux LED subsystem
+        |
+        v
+PWM consumer API
+        |
+        v
+RP1 PWM0 hardware
+        |
+        v
+GPIO12 / GPIO13 / GPIO18
+        |
+        v
+RGB LED brightness
 ```
 
 The updated delayed-work button project uses the following names:
@@ -246,17 +274,19 @@ This naming avoids conflicts with the earlier `rpi_button_input` project.
 
 ---
 
-### Phase 4: I2C, ADS1115, IIO, and Hwmon
+### Phase 4: I2C, ADS1115, IIO, Events, Buffers, and Hwmon
 
-These projects demonstrate how the same hardware can be exposed through different Linux subsystems.
+These projects demonstrate how the same ADS1115 hardware can be exposed through different Linux subsystems and how a simple IIO direct-mode driver can be extended with hardware-triggered buffering and threshold events.
 
 | Project | Main Topic | User-Space Interface |
 |---|---|---|
 | [`rpi_ads1115_joystick`](rpi_ads1115_joystick/) | ADS1115 joystick with custom sysfs | `/sys/bus/i2c/devices/...` |
 | [`rpi_ads1115_joystick_input`](rpi_ads1115_joystick_input/) | Joystick through input subsystem | `/dev/input/eventX` |
-| [`rpi_ads1115_joy_rgb_cycle`](rpi_ads1115_joy_rgb_cycle/) | Joystick-controlled RGB LED | Input/GPIO |
-| [`rpi_ads1115_iio`](rpi_ads1115_iio/) | ADS1115 through Industrial I/O | `/sys/bus/iio/devices/iio:deviceX/` |
-| [`rpi_ads1115_hwmon`](rpi_ads1115_hwmon/) | ADS1115 through hwmon | `/sys/class/hwmon/hwmonX/` |
+| [`rpi_ads1115_joy_rgb_cycle`](rpi_ads1115_joy_rgb_cycle/) | Joystick-controlled RGB LED | Direct kernel GPIO control |
+| [`rpi_ads1115_iio`](rpi_ads1115_iio/) | Simplified ADS1115 IIO direct mode | `/sys/bus/iio/devices/iio:deviceX/` |
+| [`rpi_ads1115_iio_buffer`](rpi_ads1115_iio_buffer/) | ALERT/RDY hardware trigger and IIO kfifo buffer | `/dev/iio:deviceX` + IIO buffer sysfs |
+| [`rpi_ads1115_iio_event`](rpi_ads1115_iio_event/) | Rising/falling threshold events with ADS1115 comparator | IIO `events/` sysfs + event monitor |
+| [`rpi_ads1115_hwmon`](rpi_ads1115_hwmon/) | ADS1115 voltage through hwmon | `/sys/class/hwmon/hwmonX/` |
 
 Recommended order:
 
@@ -273,7 +303,36 @@ rpi_ads1115_joy_rgb_cycle
 rpi_ads1115_iio
     |
     v
+rpi_ads1115_iio_buffer
+    |
+    v
+rpi_ads1115_iio_event
+    |
+    v
 rpi_ads1115_hwmon
+```
+
+The three IIO projects form a useful progression:
+
+```text
+rpi_ads1115_iio
+    |
+    | On-demand single conversion
+    | RAW + SCALE
+    v
+rpi_ads1115_iio_buffer
+    |
+    | Continuous conversion
+    | ALERT/RDY -> GPIO23 IRQ
+    | Hardware trigger -> timestamped kfifo scans
+    v
+rpi_ads1115_iio_event
+    |
+    | ADS1115 traditional comparator
+    | Rising/falling threshold configuration
+    | Timestamped IIO events
+    v
+Understand IIO direct data, streaming data, and event notification
 ```
 
 The ADS1115 examples demonstrate an important Linux driver concept:
@@ -285,12 +344,16 @@ One hardware device
         |
         +-- Linux input subsystem
         |
-        +-- Industrial I/O subsystem
+        +-- IIO direct mode
+        |
+        +-- IIO triggered buffer
+        |
+        +-- IIO threshold events
         |
         '-- Hwmon subsystem
 ```
 
-The most suitable subsystem depends on how user space is expected to use the device.
+The most suitable subsystem depends on how user space is expected to consume the data: occasional reads, input events, continuous sample streams, threshold notifications, or hardware-monitoring values.
 
 ---
 
@@ -315,9 +378,14 @@ The most suitable subsystem depends on how user space is expected to use the dev
 | GPIO interrupt | Button projects |
 | Spinlock | `rpi_button_input_delay_work_spin` |
 | Input subsystem | Button and joystick input projects |
-| LED subsystem | `rpi_rgb_led` |
+| LED subsystem | `rpi_rgb_led`, `rpi_rgb_led_pwm` |
+| PWM subsystem | `rpi_rgb_led_pwm` |
 | I2C client driver | ADS1115 projects |
-| Industrial I/O | `rpi_ads1115_iio` |
+| Industrial I/O direct mode | `rpi_ads1115_iio`, `rpi_ads1115_iio_buffer`, `rpi_ads1115_iio_event` |
+| IIO hardware trigger | `rpi_ads1115_iio_buffer` |
+| IIO triggered buffer / kfifo | `rpi_ads1115_iio_buffer` |
+| IIO threshold events | `rpi_ads1115_iio_event` |
+| Threaded IRQ | `rpi_button_input`, `rpi_ads1115_iio_event` |
 | Hardware monitoring | `rpi_ads1115_hwmon` |
 
 ---
@@ -344,10 +412,11 @@ Depending on the project, you may also need:
 - Push-button module
 - ADS1115 analog-to-digital converter
 - Analog joystick module
+- Analog sensor, potentiometer, or other AIN0 test source
 - Jumper wires
 - Breadboard when required by the selected hardware module
 
-Raspberry Pi does not provide a built-in general-purpose analog-to-digital converter. The ADS1115 is therefore used to read analog joystick X and Y signals.
+Raspberry Pi does not provide a built-in general-purpose analog-to-digital converter. The ADS1115 is therefore used to read analog joystick and sensor voltages. The IIO buffer and event projects additionally connect ADS1115 `ALERT/RDY` to GPIO23 for conversion-ready interrupts or comparator threshold events.
 
 ---
 
@@ -392,6 +461,14 @@ For input-device testing:
 ```bash
 sudo apt install evtest
 ```
+
+For ADS1115 and I2C testing:
+
+```bash
+sudo apt install i2c-tools
+```
+
+The IIO event project can also use `iio_event_monitor` from the Linux kernel `tools/iio/` utilities when it is not provided by the distribution.
 
 ---
 
@@ -854,6 +931,56 @@ sudo i2cdetect -y 1
 ls /sys/bus/iio/devices/
 ```
 
+Find IIO device names:
+
+```bash
+for d in /sys/bus/iio/devices/iio:device*; do
+    echo "$d: $(cat "$d/name" 2>/dev/null)"
+done
+```
+
+For direct-mode data:
+
+```bash
+cat /sys/bus/iio/devices/iio:deviceX/in_voltage0_raw
+cat /sys/bus/iio/devices/iio:deviceX/in_voltage0_scale
+```
+
+For triggered-buffer projects, inspect:
+
+```text
+/sys/bus/iio/devices/iio:deviceX/scan_elements/
+/sys/bus/iio/devices/iio:deviceX/buffer/
+/sys/bus/iio/devices/iio:deviceX/trigger/current_trigger
+/dev/iio:deviceX
+```
+
+For threshold-event projects, inspect:
+
+```text
+/sys/bus/iio/devices/iio:deviceX/events/
+```
+
+and use an IIO event-monitor tool such as:
+
+```bash
+sudo iio_event_monitor rpi_ads1115_iio_event
+```
+
+### PWM / LED Devices
+
+```bash
+ls /sys/class/leds/
+```
+
+The PWM RGB project creates:
+
+```text
+rpi_rgb_pwm:red
+rpi_rgb_pwm:green
+rpi_rgb_pwm:blue
+```
+
 ### Hwmon Devices
 
 ```bash
@@ -988,7 +1115,7 @@ Useful experiments include:
 - Add a new ioctl command.
 - Add another sysfs attribute.
 - Add a second button or LED.
-- Compare custom sysfs, input, IIO, and hwmon interfaces.
+- Compare custom sysfs, input, IIO direct mode, IIO buffer, IIO events, LED/PWM, and hwmon interfaces.
 
 ---
 
@@ -1006,6 +1133,11 @@ Useful experiments include:
 - Hard IRQ handlers should remain short.
 - Workqueues and delayed work move slower processing into process context.
 - The Linux input subsystem creates `/dev/input/eventX`.
+- The LED subsystem can be combined with the PWM consumer API for standard 0-to-255 brightness control.
+- IIO direct mode is appropriate for on-demand ADC reads.
+- IIO triggered buffers provide timestamped continuous sample streams through `/dev/iio:deviceX`.
+- IIO events provide threshold notifications without requiring a continuous user-space sample stream.
+- ADS1115 `ALERT/RDY` can be used either as conversion-ready signaling or comparator-event signaling depending on the project.
 - IIO and hwmon provide standardized interfaces for sensor and measurement devices.
 - Individual project READMEs contain exact build, installation, and test steps.
 

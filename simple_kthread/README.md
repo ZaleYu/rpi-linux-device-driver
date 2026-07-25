@@ -168,7 +168,9 @@ dmesg
 simple_kthread_driver/
 ├── simple_kthread_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── kthread_flow.png
 ```
 
 | File | Description |
@@ -176,6 +178,7 @@ simple_kthread_driver/
 | `simple_kthread_drv.c` | Linux kernel thread example |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the module |
 | `README.md` | This document |
+| `docs/kthread_flow.png` | Architecture diagram |
 
 ---
 

@@ -86,6 +86,7 @@ Although this example can be tested on Raspberry Pi, it is not Raspberry Pi spec
 | `simple_workqueue_drv.c` | Main Linux kernel module source code |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the module |
 | `README.md` | Project description and usage guide |
+| `docs/workqueue_flow.png` | Architecture diagram |
 
 ---
 

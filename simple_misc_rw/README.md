@@ -100,7 +100,9 @@ This makes it a good learning step after a basic character driver and before mor
 simple_misc_rw_driver/
 ├── simple_misc_rw_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── misc_rw_flow.png
 ```
 
 | File | Description |
@@ -108,6 +110,7 @@ simple_misc_rw_driver/
 | `simple_misc_rw_drv.c` | Linux misc device driver with read/write support |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the kernel module |
 | `README.md` | This document |
+| `docs/misc_rw_flow.png` | Architecture diagram |
 
 ---
 

@@ -71,7 +71,9 @@ This makes it a good beginner driver for learning sysfs before moving to real Ra
 simple_sysfs_driver/
 ├── simple_sysfs_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── sysfs_flow.png
 ```
 
 | File | Description |
@@ -79,6 +81,7 @@ simple_sysfs_driver/
 | `simple_sysfs_drv.c` | Main Linux kernel driver source code |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the kernel module |
 | `README.md` | This document |
+| `docs/sysfs_flow.png` | Architecture diagram |
 
 ---
 

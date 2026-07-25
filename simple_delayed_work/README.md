@@ -170,7 +170,9 @@ dmesg
 simple_delayed_work_driver/
 ├── simple_delayed_work_drv.c
 ├── Makefile
-└── README.md
+├── README.md
+└── docs/
+    └── delayed_work_flow.png
 ```
 
 | File | Description |
@@ -178,6 +180,7 @@ simple_delayed_work_driver/
 | `simple_delayed_work_drv.c` | Linux delayed_work kernel module example |
 | `Makefile` | Builds, loads, unloads, tests, and cleans the module |
 | `README.md` | This document |
+| `docs/delayed_work_flow.png` | Architecture diagram |
 
 ---
 

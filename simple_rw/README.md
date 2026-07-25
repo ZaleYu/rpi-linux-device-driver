@@ -118,7 +118,8 @@ simple_rw_driver/
 ├── simple_rw_drv.c
 ├── test_rw_app.c
 ├── Makefile
-└── README.md
+└── docs/
+    └── rw_flow.png
 ```
 
 | File | Description |
@@ -127,6 +128,7 @@ simple_rw_driver/
 | `test_rw_app.c` | User-space test application |
 | `Makefile` | Builds the kernel module and test application |
 | `README.md` | This document |
+| `docs/rw_flow.png` | Architecture diagram |
 
 ---
 
