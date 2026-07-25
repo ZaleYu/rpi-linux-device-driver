@@ -1,0 +1,118 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-rgb-led-pwm-overlay.dts
+ *
+ * Raspberry Pi 5 Device Tree Overlay for:
+ *
+ *   rpi_rgb_led_pwm.c
+ *
+ * Hardware connection for a common-cathode RGB LED module:
+ *
+ *   Red pin     -> GPIO12 / physical pin 32
+ *   Green pin   -> GPIO13 / physical pin 33
+ *   Blue pin    -> GPIO18 / physical pin 12
+ *   Common pin  -> GND
+ *
+ * RP1 PWM0 channel mapping used by this overlay:
+ *
+ *   PWM0 channel 0 -> GPIO12
+ *   PWM0 channel 1 -> GPIO13
+ *   PWM0 channel 2 -> GPIO18
+ *
+ * PWM frequency:
+ *
+ *   period = 1,000,000 ns
+ *
+ *   frequency = 1 second / 0.001 second
+ *             = 1000 Hz
+ *
+ * PWM specifier format:
+ *
+ *   <&rp1_pwm0 channel period_ns flags>
+ *
+ * PWM flags:
+ *
+ *   0 = normal polarity
+ *   1 = inversed polarity
+ *
+ * This supplied overlay uses normal polarity for a common-cathode RGB LED.
+ * For a common-anode RGB LED, connect the common pin to 3.3V and change the
+ * final PWM flag of all three entries from 0 to 1.
+ */
+
+/ {
+	/*
+	 * This overlay directly references Raspberry Pi 5 RP1 nodes.
+	 */
+	compatible = "brcm,bcm2712";
+
+	/*
+	 * Configure GPIO12, GPIO13, and GPIO18 for RP1 PWM0 output.
+	 */
+	fragment@0 {
+		target = <&rp1_gpio>;
+
+		__overlay__ {
+			rpi_rgb_led_pwm_pins: rpi_rgb_led_pwm_pins {
+				pins = "gpio12", "gpio13", "gpio18";
+				function = "pwm0", "pwm0", "pwm0";
+				bias-disable;
+			};
+		};
+	};
+
+	/*
+	 * Enable the RP1 PWM0 controller.
+	 */
+	fragment@1 {
+		target = <&rp1_pwm0>;
+
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	/*
+	 * Create the custom platform device consumed by rpi_rgb_led_pwm.c.
+	 */
+	fragment@2 {
+		target-path = "/";
+
+		__overlay__ {
+			rpi_rgb_led_pwm: rpi-rgb-led-pwm {
+				compatible = "zale,rpi-rgb-led-pwm";
+				status = "okay";
+
+				/*
+				 * Apply the pin multiplexing while this consumer device
+				 * is active.
+				 */
+				pinctrl-names = "default";
+				pinctrl-0 = <&rpi_rgb_led_pwm_pins>;
+
+				/*
+				 * Three PWM consumer entries:
+				 *
+				 *   red   -> RP1 PWM0 channel 0 -> GPIO12
+				 *   green -> RP1 PWM0 channel 1 -> GPIO13
+				 *   blue  -> RP1 PWM0 channel 2 -> GPIO18
+				 *
+				 * Period:
+				 *
+				 *   1,000,000 ns = 1 kHz
+				 */
+				pwms = <&rp1_pwm0 0 1000000 0>,
+				       <&rp1_pwm0 1 1000000 0>,
+				       <&rp1_pwm0 2 1000000 0>;
+
+				/*
+				 * devm_pwm_get() uses these names to select entries
+				 * from the pwms property.
+				 */
+				pwm-names = "red", "green", "blue";
+			};
+		};
+	};
+};

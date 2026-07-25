@@ -1,0 +1,106 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-ads1115-iio-buffer-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   rpi_ads1115_iio_buffer.c
+ *
+ * Hardware connection:
+ *
+ *   ADS1115:
+ *
+ *       VDD       -> Raspberry Pi 3.3V
+ *       GND       -> Raspberry Pi GND
+ *       SDA       -> GPIO2 / physical pin 3
+ *       SCL       -> GPIO3 / physical pin 5
+ *       ADDR      -> GND
+ *       ALERT/RDY -> GPIO23 / physical pin 16
+ *       A0        -> analog sensor output
+ *
+ * ADS1115 I2C address:
+ *
+ *   ADDR -> GND => 0x48
+ *
+ * ALERT/RDY electrical behavior:
+ *
+ *   The ADS1115 ALERT/RDY output is active low and open drain.
+ *
+ *   This overlay configures GPIO23 as an input with a pull-up so the
+ *   learning setup can work without a separate pull-up resistor for short
+ *   wiring.
+ *
+ *   If interrupts are unreliable, add an external 4.7k to 10k pull-up
+ *   from ALERT/RDY to 3.3V.
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Configure GPIO23 as an input with an internal pull-up.
+	 *
+	 * brcm,function:
+	 *
+	 *   0 = input
+	 *
+	 * brcm,pull:
+	 *
+	 *   0 = no pull
+	 *   1 = pull-down
+	 *   2 = pull-up
+	 */
+	fragment@0 {
+		target = <&gpio>;
+
+		__overlay__ {
+			ads1115_alert_pins: ads1115_alert_pins {
+				brcm,pins = <23>;
+				brcm,function = <0>;
+				brcm,pull = <2>;
+			};
+		};
+	};
+
+	/*
+	 * Add the custom ADS1115 IIO-buffer device under Raspberry Pi I2C1.
+	 */
+	fragment@1 {
+		target = <&i2c_arm>;
+
+		__overlay__ {
+			status = "okay";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			ads1115_iio_buffer: ads1115-iio-buffer@48 {
+				compatible =
+					"zale,rpi-ads1115-iio-buffer";
+
+				reg = <0x48>;
+				status = "okay";
+
+				/*
+				 * Apply the GPIO23 input and pull-up setting.
+				 */
+				pinctrl-names = "default";
+				pinctrl-0 = <&ads1115_alert_pins>;
+
+				/*
+				 * GPIO23 provides the ADS1115 ALERT/RDY IRQ.
+				 *
+				 * interrupt flag:
+				 *
+				 *   2 = IRQ_TYPE_EDGE_FALLING
+				 *
+				 * The driver also requests falling-edge triggering.
+				 */
+				interrupt-parent = <&gpio>;
+				interrupts = <23 2>;
+			};
+		};
+	};
+};

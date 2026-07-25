@@ -1,0 +1,118 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * rpi-ads1115-iio-event-overlay.dts
+ *
+ * Raspberry Pi Device Tree Overlay for:
+ *
+ *   rpi_ads1115_iio_event.c
+ *
+ * Hardware connection:
+ *
+ *   ADS1115:
+ *
+ *       VDD       -> Raspberry Pi 3.3V
+ *       GND       -> Raspberry Pi GND
+ *       SDA       -> GPIO2 / physical pin 3
+ *       SCL       -> GPIO3 / physical pin 5
+ *       ADDR      -> GND
+ *       ALERT/RDY -> GPIO23 / physical pin 16
+ *       A0        -> analog sensor output
+ *
+ * ADS1115 I2C address:
+ *
+ *   ADDR -> GND => 0x48
+ *
+ * ALERT/RDY:
+ *
+ *   Active-low open-drain output.
+ *
+ *   GPIO23 is configured as an input with an internal pull-up.
+ *
+ *   For longer wiring or more reliable operation, add an external
+ *   4.7k to 10k pull-up resistor from ALERT/RDY to 3.3V.
+ *
+ * GPIO polarity:
+ *
+ *   alert-gpios = <&gpio 23 1>;
+ *
+ *   1 = GPIO_ACTIVE_LOW
+ *
+ * GPIO descriptor result:
+ *
+ *   logical 1 = ALERT/RDY asserted low
+ *   logical 0 = ALERT/RDY deasserted high
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	/*
+	 * Configure GPIO23 as input with pull-up.
+	 *
+	 * brcm,function:
+	 *
+	 *   0 = input
+	 *
+	 * brcm,pull:
+	 *
+	 *   0 = no pull
+	 *   1 = pull-down
+	 *   2 = pull-up
+	 */
+	fragment@0 {
+		target = <&gpio>;
+
+		__overlay__ {
+			ads1115_event_alert_pins:
+			ads1115_event_alert_pins {
+				brcm,pins = <23>;
+				brcm,function = <0>;
+				brcm,pull = <2>;
+			};
+		};
+	};
+
+	/*
+	 * Create the ADS1115 I2C client under I2C1.
+	 */
+	fragment@1 {
+		target = <&i2c_arm>;
+
+		__overlay__ {
+			status = "okay";
+
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			ads1115_iio_event:
+			ads1115-iio-event@48 {
+				compatible =
+					"zale,rpi-ads1115-iio-event";
+
+				reg = <0x48>;
+				status = "okay";
+
+				pinctrl-names = "default";
+				pinctrl-0 =
+					<&ads1115_event_alert_pins>;
+
+				/*
+				 * Driver:
+				 *
+				 *   devm_gpiod_get(
+				 *       dev,
+				 *       "alert",
+				 *       GPIOD_IN
+				 *   );
+				 *
+				 * Device Tree:
+				 *
+				 *   alert-gpios
+				 */
+				alert-gpios = <&gpio 23 1>;
+			};
+		};
+	};
+};
