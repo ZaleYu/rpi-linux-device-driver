@@ -1,0 +1,20 @@
+[Unit]
+Description=RPi Thermal RGB LED Policy
+After=rpi-ky013-sensor.service
+Wants=rpi-ky013-sensor.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/thermal_led_policy /etc/rpi-openbmc-thermal-demo/thermal-policy.conf
+Restart=on-failure
+RestartSec=2
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

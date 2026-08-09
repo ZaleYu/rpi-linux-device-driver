@@ -1,0 +1,21 @@
+[Unit]
+Description=KY-013 OpenBMC-style D-Bus Sensor
+After=dbus.service systemd-modules-load.service
+Requires=dbus.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/ky013_sensor_service /etc/rpi-openbmc-thermal-demo/thermal-policy.conf
+Restart=on-failure
+RestartSec=2
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

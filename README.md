@@ -2,7 +2,7 @@
 
 This repository contains a collection of Linux kernel driver examples developed for Raspberry Pi 5.
 
-The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, PWM, I2C client drivers, Industrial I/O direct mode, triggered buffers, threshold events, and hardware monitoring.
+The projects begin with software-only kernel modules and gradually progress to character devices, sysfs, blocking I/O, polling, kernel timers, workqueues, platform drivers, GPIO interrupts, the Linux input subsystem, PWM, I2C client drivers, Industrial I/O direct mode, triggered buffers, threshold events, hardware monitoring, and finally an OpenBMC-style D-Bus thermal-management integration demo.
 
 Each project is designed to demonstrate one or more Linux kernel concepts with readable source code, detailed comments, build instructions, test procedures, and a project-specific README.
 
@@ -42,6 +42,12 @@ The repository covers:
 - IIO hardware triggers and triggered buffers
 - IIO threshold events
 - Hardware monitoring
+- OpenBMC-style D-Bus sensor objects
+- `sd-bus` service development
+- Event-driven thermal policy
+- Threshold hysteresis and fail-safe handling
+- systemd service supervision
+- Privileged temperature injection for repeatable validation
 
 The examples are intended for learning and experimentation rather than direct production deployment.
 
@@ -64,7 +70,7 @@ Other Raspberry Pi boards and kernel versions may also work, but small GPIO, Dev
 
 ## 3. Repository Structure
 
-The repository is divided into four main learning stages:
+The repository is divided into five main learning stages:
 
 ```text
 Software-Only Driver Fundamentals
@@ -77,6 +83,9 @@ Platform, GPIO, IRQ, Input, LED, and PWM Drivers
         |
         v
 I2C, ADS1115, IIO Buffer/Event, and Hwmon Drivers
+        |
+        v
+OpenBMC-Style Thermal Management Integration
 ```
 
 Most project directories contain:
@@ -354,7 +363,7 @@ One hardware device
 ```
 
 The most suitable subsystem depends on how user space is expected to consume the data: occasional reads, input events, continuous sample streams, threshold notifications, or hardware-monitoring values.
-
+\n---\n\n### Phase 5: OpenBMC-Style Thermal Management Integration\n\nThe final phase combines several earlier driver projects into a higher-level system-management application.\n\n| Project | Main Topic | Main Interfaces |\n|---|---|---|\n| [`rpi_openbmc_thermal_demo`](rpi_openbmc_thermal_demo/) | OpenBMC-style thermal sensor and LED policy demo | hwmon + system D-Bus + systemd + LED sysfs |\n\nThis project integrates:\n\n- `rpi_ads1115_iio` as the ADS1115 ADC provider\n- `rpi_ky013_hwmon` as a KY-013 temperature hwmon consumer\n- `rpi_rgb_led_pwm` as the hardware status indicator\n- An OpenBMC-style D-Bus sensor service\n- A separate event-driven thermal policy daemon\n- systemd supervision\n- Threshold hysteresis\n- Fail-safe behavior\n- Privileged runtime temperature injection\n- Automated LED-state and hysteresis tests\n\nThe complete architecture is:\n\n```text\nKY-013 NTC\n    |\n    v\nADS1115 AIN0\n    |\n    v\nrpi_ads1115_iio\n    |\n    v\nrpi_ky013_hwmon\n    |\n    v\ntemp1_input\n    |\n    v\nOpenBMC-Style Sensor Service\n    |\n    | Sensor.Value + PropertiesChanged\n    v\nSystem D-Bus\n    |\n    v\nThermal Policy Service\n    |\n    +-- Normal   -> Green\n    +-- Warning  -> Yellow\n    +-- Critical -> Red\n    '-- Fault    -> Blinking Blue\n             |\n             v\n      rpi_rgb_led_pwm\n             |\n             v\n          RGB LED\n```\n\nA privileged test tool can inject a temperature into the sensor service:\n\n```text\nthermal_test_ctl\n      |\n      | Injected temperature\n      v\nSensor Service\n      |\n      v\nSystem D-Bus\n      |\n      v\nThermal Policy\n      |\n      v\nPhysical RGB LED\n```\n\nThe injection path intentionally joins the normal path at the sensor service. It therefore validates D-Bus publication, threshold evaluation, hysteresis, policy subscription, and physical LED output rather than bypassing the policy daemon.\n\n#### OpenBMC-Style D-Bus Model\n\nThe sensor service publishes an object at:\n\n```text\n/xyz/openbmc_project/sensors/temperature/KY013_Ambient\n```\n\nwith interfaces modeled after OpenBMC conventions, including:\n\n| Interface | Purpose |\n|---|---|\n| `xyz.openbmc_project.Sensor.Value` | Temperature value, unit, minimum, and maximum |\n| `xyz.openbmc_project.State.Decorator.Availability` | Sensor availability |\n| `xyz.openbmc_project.Sensor.Threshold.Warning` | Warning threshold and alarm state |\n| `xyz.openbmc_project.Sensor.Threshold.Critical` | Critical threshold and alarm state |\n| `xyz.openbmc_project.RPi.Sensor.TestMode` | Runtime test-temperature injection |\n\nThe policy service subscribes to D-Bus property changes instead of continuously polling the sensor value.\n\n#### Thermal State Machine\n\nThe default thermal policy is:\n\n| Temperature / Condition | State | RGB LED |\n|---|---|---|\n| Below warning threshold | Normal | Green |\n| Warning range | Warning | Yellow |\n| Critical range | Critical | Red |\n| Sensor unavailable or stale | Fault | Blinking blue |\n\nHysteresis is applied around thresholds to prevent rapid LED state changes when temperature fluctuates near a boundary.\n\n#### systemd Supervision\n\nThe demo installs two supervised services:\n\n```text\nrpi-ky013-sensor.service\nrpi-thermal-led-policy.service\n```\n\nThis demonstrates the relationship between:\n\n```text\nKernel Drivers\n     |\n     v\nLinux Subsystem Interfaces\n     |\n     v\nD-Bus Services\n     |\n     v\nSystem Policy Daemon\n     |\n     v\nsystemd Supervision\n```\n\n#### Validation\n\nThe demo includes several validation levels:\n\n```text\nKernel Driver Validation\n        |\n        v\nhwmon Temperature Validation\n        |\n        v\nD-Bus Sensor Publication\n        |\n        v\nThermal Policy Evaluation\n        |\n        v\nPhysical RGB LED Output\n        |\n        v\nAutomated State / Hysteresis Tests\n```\n\nExample reproducible test temperatures are:\n\n```bash\nsudo thermal_test_ctl set 25\nsudo thermal_test_ctl set 32\nsudo thermal_test_ctl set 40\nsudo thermal_test_ctl clear\n```\n\nThe project also verifies fail-safe behavior by stopping the sensor service and checking that the policy enters the fault state before reconnecting when the service returns.\n\n#### Important Scope Note\n\nThis is intentionally an **OpenBMC-style** demo running on Raspberry Pi OS.\n\nIt uses concepts and interfaces similar to OpenBMC, including system D-Bus, `sd-bus`, `xyz.openbmc_project.*` sensor-style interfaces, threshold objects, policy separation, and systemd supervision.\n\nIt does **not** include the complete OpenBMC software stack such as:\n\n- Entity Manager\n- Object Mapper\n- phosphor-logging\n- bmcweb\n- Redfish\n- Full OpenBMC Yocto image integration\n\nThe purpose is to understand and demonstrate the sensor-to-policy architecture before moving to a complete OpenBMC platform.\n
 ---
 
 ## 5. Linux Subsystems and Mechanisms Covered
@@ -386,7 +395,12 @@ The most suitable subsystem depends on how user space is expected to consume the
 | IIO triggered buffer / kfifo | `rpi_ads1115_iio_buffer` |
 | IIO threshold events | `rpi_ads1115_iio_event` |
 | Threaded IRQ | `rpi_button_input`, `rpi_ads1115_iio_event` |
-| Hardware monitoring | `rpi_ads1115_hwmon` |
+| Hardware monitoring | `rpi_ads1115_hwmon`, `rpi_openbmc_thermal_demo` |
+| D-Bus sensor service | `rpi_openbmc_thermal_demo` |
+| `sd-bus` | `rpi_openbmc_thermal_demo` |
+| systemd supervision | `rpi_openbmc_thermal_demo` |
+| Thermal policy / hysteresis | `rpi_openbmc_thermal_demo` |
+| Fail-safe monitoring | `rpi_openbmc_thermal_demo` |
 
 ---
 
@@ -413,6 +427,7 @@ Depending on the project, you may also need:
 - ADS1115 analog-to-digital converter
 - Analog joystick module
 - Analog sensor, potentiometer, or other AIN0 test source
+- KY-013 NTC temperature sensor module
 - Jumper wires
 - Breadboard when required by the selected hardware module
 
@@ -469,6 +484,12 @@ sudo apt install i2c-tools
 ```
 
 The IIO event project can also use `iio_event_monitor` from the Linux kernel `tools/iio/` utilities when it is not provided by the distribution.
+
+For the OpenBMC-style thermal demo, install the D-Bus and systemd development dependencies:
+
+```bash
+sudo apt install cmake pkg-config libsystemd-dev dbus
+```
 
 ---
 
@@ -987,6 +1008,40 @@ rpi_rgb_pwm:blue
 ls /sys/class/hwmon/
 ```
 
+### OpenBMC-Style D-Bus Demo
+
+Check the system bus:
+
+```bash
+systemctl is-active dbus
+busctl --system list | head
+```
+
+Inspect the thermal sensor object:
+
+```bash
+busctl --system tree xyz.openbmc_project.RPi.KY013Sensor
+busctl --system introspect \
+    xyz.openbmc_project.RPi.KY013Sensor \
+    /xyz/openbmc_project/sensors/temperature/KY013_Ambient
+```
+
+Read the published temperature:
+
+```bash
+busctl --system get-property \
+    xyz.openbmc_project.RPi.KY013Sensor \
+    /xyz/openbmc_project/sensors/temperature/KY013_Ambient \
+    xyz.openbmc_project.Sensor.Value Value
+```
+
+Check supervised services:
+
+```bash
+systemctl status rpi-ky013-sensor.service --no-pager
+systemctl status rpi-thermal-led-policy.service --no-pager
+```
+
 ---
 
 ## 17. Important Safety Notes
@@ -1045,6 +1100,8 @@ Production drivers may additionally require:
 - Long-term kernel API compatibility
 
 The ADS1115 examples are intended to demonstrate driver architecture and subsystem integration. They are not intended to replace the official in-kernel ADS1115 driver for production use.
+
+The `rpi_openbmc_thermal_demo` is an OpenBMC-style architecture demonstration on Raspberry Pi OS, not a complete OpenBMC distribution. Production BMC software would normally require additional OpenBMC services, security policy, persistent configuration, logging, Redfish integration, platform inventory, and broader fault handling.
 
 ---
 
@@ -1116,6 +1173,8 @@ Useful experiments include:
 - Add another sysfs attribute.
 - Add a second button or LED.
 - Compare custom sysfs, input, IIO direct mode, IIO buffer, IIO events, LED/PWM, and hwmon interfaces.
+- Follow the OpenBMC-style path from hwmon data to D-Bus sensor publication and event-driven thermal policy.
+- Inject reproducible temperatures and verify threshold, hysteresis, fail-safe, and physical LED behavior.
 
 ---
 
@@ -1139,6 +1198,12 @@ Useful experiments include:
 - IIO events provide threshold notifications without requiring a continuous user-space sample stream.
 - ADS1115 `ALERT/RDY` can be used either as conversion-ready signaling or comparator-event signaling depending on the project.
 - IIO and hwmon provide standardized interfaces for sensor and measurement devices.
+- Kernel drivers can be composed with D-Bus services and policy daemons to build higher-level system-management functions.
+- The OpenBMC-style demo separates sensor publication from thermal policy, making the design easier to test, supervise, and extend.
+- D-Bus `PropertiesChanged` events support event-driven policy updates instead of continuous user-space polling.
+- Hysteresis prevents state chatter near thermal thresholds, while stale/unavailable sensor detection provides a fail-safe fault state.
+- Runtime temperature injection enables reproducible end-to-end validation without bypassing the real D-Bus and LED-control path.
+- The OpenBMC-style demo is a learning bridge toward full OpenBMC, not a replacement for the complete OpenBMC stack.
 - Individual project READMEs contain exact build, installation, and test steps.
 
 ---

@@ -1,0 +1,42 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * Combined ADS1115 IIO provider + KY-013 hwmon consumer overlay.
+ * Use this instead of the original rpi-ads1115-iio overlay because both
+ * provider and consumer phandles must be present in the same overlay.
+ */
+
+/ {
+	compatible = "brcm,bcm2712", "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&i2c_arm>;
+		__overlay__ {
+			status = "okay";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			ads1115_iio: ads1115-iio@48 {
+				compatible = "zale,rpi-ads1115-iio";
+				reg = <0x48>;
+				#io-channel-cells = <1>;
+				status = "okay";
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			ky013_temp: ky013-temperature {
+				compatible = "zale,rpi-ky013-hwmon";
+				io-channels = <&ads1115_iio 0>;
+				io-channel-names = "temperature";
+				supply-microvolt = <3300000>;
+				series-resistor-ohm = <10000>;
+				status = "okay";
+			};
+		};
+	};
+};
