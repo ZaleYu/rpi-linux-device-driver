@@ -17,8 +17,9 @@ cmake --install "${build_dir}"
 
 systemctl daemon-reload
 systemctl reload dbus.service
+systemctl enable --now rpi-entity-manager.service
 systemctl enable --now rpi-ky013-sensor.service
 systemctl enable --now rpi-thermal-led-policy.service
 
-echo "Installed and started both thermal demo services."
+echo "Installed and started configuration, sensor reactor, and policy services."
 echo "Run: sudo thermal_test_ctl status"

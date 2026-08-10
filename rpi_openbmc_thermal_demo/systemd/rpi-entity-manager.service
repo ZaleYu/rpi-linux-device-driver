@@ -1,0 +1,21 @@
+[Unit]
+Description=RPi Entity Manager-style Configuration Service
+After=dbus.service
+Requires=dbus.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/rpi_configuration_manager /etc/rpi-openbmc-thermal-demo/entity-manager/rpi5_ky013_thermal_board.json
+Restart=on-failure
+RestartSec=2
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

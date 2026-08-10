@@ -6,13 +6,22 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace thermal {
 
-inline constexpr const char* kService =
+inline constexpr const char* kSensorService =
     "xyz.openbmc_project.RPi.KY013Sensor";
-inline constexpr const char* kObject =
+inline constexpr const char* kDefaultSensorObject =
     "/xyz/openbmc_project/sensors/temperature/KY013_Ambient";
+inline constexpr const char* kConfigurationService =
+    "xyz.openbmc_project.EntityManager.RPi";
+inline constexpr const char* kConfigurationRoot =
+    "/xyz/openbmc_project/inventory/system/board/rpi5_thermal";
+inline constexpr const char* kConfigurationManagerInterface =
+    "xyz.openbmc_project.RPi.Configuration.Manager";
+inline constexpr const char* kConfigurationInterface =
+    "xyz.openbmc_project.Configuration.RPiKY013";
 inline constexpr const char* kValueInterface =
     "xyz.openbmc_project.Sensor.Value";
 inline constexpr const char* kAvailabilityInterface =
@@ -25,6 +34,36 @@ inline constexpr const char* kTestInterface =
     "xyz.openbmc_project.RPi.Sensor.TestMode";
 
 enum class State { normal, warning, critical, fault };
+
+struct SensorConfiguration {
+    std::string configurationPath;
+    std::string name;
+    std::string hwmonName;
+    std::string input;
+    double warningHigh = 30.0;
+    double criticalHigh = 38.0;
+    double hysteresis = 2.0;
+    double minValue = -40.0;
+    double maxValue = 125.0;
+};
+
+inline std::string dbusName(std::string value)
+{
+    for (char& c : value) {
+        const auto uc = static_cast<unsigned char>(c);
+        if (!std::isalnum(uc))
+            c = '_';
+    }
+    if (value.empty() || std::isdigit(static_cast<unsigned char>(value[0])))
+        value.insert(value.begin(), '_');
+    return value;
+}
+
+inline std::string sensorObjectPath(const std::string& name)
+{
+    return std::string("/xyz/openbmc_project/sensors/temperature/") +
+           dbusName(name);
+}
 
 inline const char* stateName(State state)
 {

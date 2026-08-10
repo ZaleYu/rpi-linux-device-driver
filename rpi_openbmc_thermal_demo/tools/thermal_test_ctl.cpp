@@ -35,7 +35,8 @@ static void callSet(sd_bus* bus, double temperature)
 {
     sd_bus_error error = SD_BUS_ERROR_NULL;
     sd_bus_message* reply = nullptr;
-    const int rc = sd_bus_call_method(bus, thermal::kService, thermal::kObject,
+    const int rc = sd_bus_call_method(bus, thermal::kSensorService,
+                                      thermal::kDefaultSensorObject,
                                       thermal::kTestInterface,
                                       "InjectTemperature", &error, &reply,
                                       "d", temperature);
@@ -52,7 +53,8 @@ static void callSet(sd_bus* bus, double temperature)
 
 static void callClear(sd_bus* bus)
 {
-    check(sd_bus_call_method(bus, thermal::kService, thermal::kObject,
+    check(sd_bus_call_method(bus, thermal::kSensorService,
+                             thermal::kDefaultSensorObject,
                              thermal::kTestInterface, "ClearInjection",
                              nullptr, nullptr, ""),
           "ClearInjection");
@@ -65,19 +67,23 @@ static void status(sd_bus* bus)
     double injected = 0.0;
     int available = 0;
     int simulation = 0;
-    check(sd_bus_get_property_trivial(bus, thermal::kService, thermal::kObject,
+    check(sd_bus_get_property_trivial(bus, thermal::kSensorService,
+                                      thermal::kDefaultSensorObject,
                                       thermal::kValueInterface, "Value",
                                       nullptr, 'd', &value), "read Value");
-    check(sd_bus_get_property_trivial(bus, thermal::kService, thermal::kObject,
+    check(sd_bus_get_property_trivial(bus, thermal::kSensorService,
+                                      thermal::kDefaultSensorObject,
                                       thermal::kAvailabilityInterface,
                                       "Available",
                                       nullptr, 'b', &available),
           "read Available");
-    check(sd_bus_get_property_trivial(bus, thermal::kService, thermal::kObject,
+    check(sd_bus_get_property_trivial(bus, thermal::kSensorService,
+                                      thermal::kDefaultSensorObject,
                                       thermal::kTestInterface,
                                       "SimulationActive", nullptr, 'b',
                                       &simulation), "read SimulationActive");
-    check(sd_bus_get_property_trivial(bus, thermal::kService, thermal::kObject,
+    check(sd_bus_get_property_trivial(bus, thermal::kSensorService,
+                                      thermal::kDefaultSensorObject,
                                       thermal::kTestInterface,
                                       "InjectedTemperature", nullptr, 'd',
                                       &injected), "read InjectedTemperature");

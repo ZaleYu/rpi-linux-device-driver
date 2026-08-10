@@ -1,0 +1,31 @@
+{
+  "Name": "Raspberry Pi 5 KY-013 Thermal Board",
+  "Type": "Board",
+  "Probe": "TRUE",
+  "Exposes": [
+    {
+      "Name": "KY013 Ambient",
+      "Type": "RPiKY013",
+      "HwmonName": "rpi_ky013_hwmon",
+      "Input": "temp1_input",
+      "PowerState": "Always",
+      "Hysteresis": 2.0,
+      "MinValue": -40.0,
+      "MaxValue": 125.0,
+      "Thresholds": [
+        {
+          "Direction": "greater than",
+          "Name": "upper non critical",
+          "Severity": 0,
+          "Value": 30.0
+        },
+        {
+          "Direction": "greater than",
+          "Name": "upper critical",
+          "Severity": 1,
+          "Value": 38.0
+        }
+      ]
+    }
+  ]
+}

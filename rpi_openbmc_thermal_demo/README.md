@@ -1,42 +1,91 @@
 # Raspberry Pi OpenBMC-Style Thermal Demo
 
-This project demonstrates an event-driven thermal-management pipeline on a
-Raspberry Pi 5 running Raspberry Pi OS. It combines existing custom ADS1115 IIO
-and PWM RGB LED drivers with a new KY-013 hwmon consumer, OpenBMC-style D-Bus
-sensor objects, a separate LED policy daemon, systemd supervision, and
-privileged runtime temperature injection.
+This project demonstrates an **Entity Manager-style, configuration-driven
+thermal pipeline** on Raspberry Pi 5 and Raspberry Pi OS. A JSON hardware
+description is published as D-Bus Configuration objects; a separate Sensor
+Reactor consumes those objects and dynamically creates OpenBMC-style Sensor
+objects; an independent policy daemon consumes the Sensor alarm properties and
+controls a PWM RGB LED.
 
-The project is intentionally described as **OpenBMC-style**. Raspberry Pi OS
-provides systemd, system D-Bus, `sd-bus`, hwmon, IIO, and LED sysfs, but it does
-not provide the complete OpenBMC stack such as Entity Manager, Object Mapper,
-phosphor-logging, bmcweb, or Redfish integration.
+Raspberry Pi OS does not contain the complete OpenBMC stack. This lab therefore
+implements a small compatible teaching model of the Entity Manager/reactor
+pattern rather than claiming to run the official Entity Manager, Object Mapper,
+`dbus-sensors`, bmcweb, or Redfish.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A["KY-013 NTC"] --> B["ADS1115 AIN0"]
-    B --> C["rpi_ads1115_iio"]
-    C --> D["rpi_ky013_hwmon"]
-    D --> E["temp1_input"]
-    T["thermal_test_ctl"] -->|"Injected temperature"| F["Sensor Service"]
-    E -->|"Hardware temperature"| F
-    F -->|"Sensor.Value + PropertiesChanged"| G["System D-Bus"]
-    G --> H["Thermal Policy Service"]
-    H --> I["rpi_rgb_led_pwm"]
-    I --> J["RGB LED"]
+    J["Entity Manager-style JSON"] --> CM["Configuration Manager"]
+    CM --> CO["Configuration D-Bus objects"]
+    CO --> SR["KY-013 Sensor Reactor"]
+    H["KY-013 → ADS1115 → IIO → hwmon"] --> SR
+    T["thermal_test_ctl"] -->|"Injected value"| SR
+    SR --> SO["Sensor.Value + Threshold alarms"]
+    SO --> P["Thermal LED policy"]
+    P --> L["PWM RGB LED"]
 ```
 
-Hardware and injected temperatures share the same path after the Sensor
-Service. Injection therefore validates D-Bus publication, threshold handling,
-hysteresis, policy subscription, and physical LED control; it does not bypass
-the policy daemon.
+Responsibility is deliberately separated:
+
+| Component | Responsibility |
+|---|---|
+| JSON | Hardware identity, hwmon binding, range, thresholds, hysteresis |
+| Configuration Manager | Validate JSON and publish Configuration objects |
+| Sensor Reactor | Read hwmon, calculate alarms, create/remove Sensor objects |
+| Thermal policy | Consume availability/alarm state and drive the LED |
+| systemd | Start in dependency order, supervise, and restart services |
 
 ![workflow](docs/workflow.png)
 
-## Expected repository layout
+## D-Bus model
 
-Place this directory beside the two existing driver projects:
+Configuration service:
+
+```text
+Service:    xyz.openbmc_project.EntityManager.RPi
+Root:       /xyz/openbmc_project/inventory/system/board/rpi5_thermal
+Interface:  xyz.openbmc_project.Configuration.RPiKY013
+```
+
+Default Sensor:
+
+```text
+Service:    xyz.openbmc_project.RPi.KY013Sensor
+Object:     /xyz/openbmc_project/sensors/temperature/KY013_Ambient
+Interfaces:
+  xyz.openbmc_project.Sensor.Value
+  xyz.openbmc_project.State.Decorator.Availability
+  xyz.openbmc_project.Sensor.Threshold.Warning
+  xyz.openbmc_project.Sensor.Threshold.Critical
+  xyz.openbmc_project.RPi.Sensor.TestMode
+```
+
+Changing a valid JSON file causes the Configuration Manager to emit
+`ConfigurationsChanged`. The Reactor removes its current dynamic objects,
+reads the new configuration list, and creates the requested Sensor objects.
+Invalid JSON is rejected and the last known-good configuration remains active.
+
+## Repository layout
+
+```text
+rpi_openbmc_thermal_demo/
+├── configuration-manager/   JSON → Configuration D-Bus objects
+├── entity-manager/
+│   ├── configurations/      Board JSON
+│   └── schemas/             Documentation/validation schema
+├── sensor-reactor/          Configuration → dynamic Sensor objects
+├── thermal-policy/          Alarm consumer and RGB LED control
+├── tools/                   Runtime temperature injection/status tool
+├── kernel/                  KY-013 hwmon consumer and combined DT overlay
+├── config/                  Policy-only configuration
+├── dbus/                    System bus permissions
+├── systemd/                 Three supervised services
+├── scripts/                 Install/uninstall helpers
+└── tests/                   Unit and hardware-in-the-loop tests
+```
+
+Place the directory beside the existing providers:
 
 ```text
 rpi-linux-device-driver/
@@ -45,42 +94,18 @@ rpi-linux-device-driver/
 └── rpi_openbmc_thermal_demo/
 ```
 
-Only `rpi_ads1115_iio` may bind ADS1115 address `0x48`. Do not simultaneously
-enable the ADS1115 hwmon, buffer, event, joystick, or combined demo drivers.
+Only one driver may bind ADS1115 address `0x48`. Disable other ADS1115 demo
+overlays while using this project.
 
-## Hardware
-
-ADS1115 connections:
-
-| ADS1115 | Raspberry Pi 5 |
-|---|---|
-| VDD | 3.3 V |
-| GND | GND |
-| SDA | GPIO2 / pin 3 |
-| SCL | GPIO3 / pin 5 |
-| ADDR | GND (`0x48`) |
-| AIN0 | KY-013 analog output |
-
-The supplied RGB overlay follows the existing `rpi_rgb_led_pwm` project:
-red=GPIO12, green=GPIO13, blue=GPIO18. The overlay assumes a common-cathode
-module and one current-limiting resistor per color.
-
-## 1. Install build dependencies
+## 1. Install dependencies
 
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake pkg-config libsystemd-dev \
-    device-tree-compiler raspberrypi-kernel-headers dbus
+    libjson-c-dev device-tree-compiler raspberrypi-kernel-headers dbus python3
 ```
 
-Confirm D-Bus before building:
-
-```bash
-systemctl is-active dbus
-busctl --system list | head
-```
-
-## 2. Build and install the kernel components
+## 2. Build and install kernel components
 
 ```bash
 cd ~/Documents/rpi-linux-device-driver/rpi_ads1115_iio
@@ -91,43 +116,25 @@ make clean && make
 
 cd ../rpi_openbmc_thermal_demo/kernel
 make clean && make
-```
 
-The new combined overlay creates both the ADS1115 IIO provider and KY-013
-hwmon consumer. It replaces the original ADS1115-only overlay.
-
-```bash
 cd ..
 sudo ./scripts/install_kernel.sh
-sudo nano /boot/firmware/config.txt
 ```
 
-Add exactly these demo overlays:
+Add the following to `/boot/firmware/config.txt` and reboot:
 
 ```ini
 dtoverlay=rpi-ky013-ads1115
 dtoverlay=rpi-rgb-led-pwm
 ```
 
-Remove or comment out `dtoverlay=rpi-ads1115-iio` and any other overlay that
-creates an I2C device at `0x48`, then reboot:
+Do not also enable `dtoverlay=rpi-ads1115-iio` or another overlay creating an
+I2C device at `0x48`.
 
-```bash
-sudo reboot
-```
-
-## 3. Validate drivers before installing services
+Validate hardware before installing userspace:
 
 ```bash
 lsmod | grep -E 'rpi_ads1115_iio|rpi_ky013_hwmon|rpi_rgb_led_pwm'
-sudo dmesg | grep -Ei 'ads1115|ky013|rgb|hwmon|iio'
-sudo i2cdetect -y 1
-```
-
-Address `0x48` should appear as `UU`. Find and read the hwmon sensor without
-assuming a fixed `hwmonX` number:
-
-```bash
 for h in /sys/class/hwmon/hwmon*; do
     if [ "$(cat "$h/name" 2>/dev/null)" = rpi_ky013_hwmon ]; then
         echo "KY-013 path: $h"
@@ -136,69 +143,68 @@ for h in /sys/class/hwmon/hwmon*; do
 done
 ```
 
-`28625` means `28.625 degrees C`.
-
-Manually verify the RGB LED:
-
-```bash
-echo 0   | sudo tee /sys/class/leds/rpi_rgb_pwm:red/brightness
-echo 255 | sudo tee /sys/class/leds/rpi_rgb_pwm:green/brightness
-echo 0   | sudo tee /sys/class/leds/rpi_rgb_pwm:blue/brightness
-```
-
-Do not continue until both the hwmon temperature and LED sysfs tests work.
-
-## 4. Build and install the services
+## 3. Build, test, and install userspace
 
 ```bash
 cd ~/Documents/rpi-linux-device-driver/rpi_openbmc_thermal_demo
 chmod +x scripts/*.sh tests/*.sh
+make test
 sudo ./scripts/install.sh
 ```
 
-The installer builds three programs, runs the threshold unit test, installs the
-D-Bus policy and systemd units, and starts both services.
+The installer starts services in this order:
+
+```text
+rpi-entity-manager.service
+        ↓
+rpi-ky013-sensor.service
+        ↓
+rpi-thermal-led-policy.service
+```
+
+Inspect them with:
 
 ```bash
+systemctl status rpi-entity-manager.service --no-pager
 systemctl status rpi-ky013-sensor.service --no-pager
 systemctl status rpi-thermal-led-policy.service --no-pager
-journalctl -b -u rpi-ky013-sensor.service \
+journalctl -b -u rpi-entity-manager.service \
+    -u rpi-ky013-sensor.service \
     -u rpi-thermal-led-policy.service --no-pager
 ```
 
-## 5. Inspect the OpenBMC-style D-Bus object
+## 4. Inspect Configuration and Sensor objects
 
 ```bash
+busctl --system tree xyz.openbmc_project.EntityManager.RPi
+busctl --system introspect \
+  xyz.openbmc_project.EntityManager.RPi \
+  /xyz/openbmc_project/inventory/system/board/rpi5_thermal/KY013_Ambient
+
 busctl --system tree xyz.openbmc_project.RPi.KY013Sensor
 busctl --system introspect \
-    xyz.openbmc_project.RPi.KY013Sensor \
-    /xyz/openbmc_project/sensors/temperature/KY013_Ambient
-busctl --system get-property \
-    xyz.openbmc_project.RPi.KY013Sensor \
-    /xyz/openbmc_project/sensors/temperature/KY013_Ambient \
-    xyz.openbmc_project.Sensor.Value Value
+  xyz.openbmc_project.RPi.KY013Sensor \
+  /xyz/openbmc_project/sensors/temperature/KY013_Ambient
 ```
 
-The object publishes:
-
-| Interface | Important members |
-|---|---|
-| `xyz.openbmc_project.Sensor.Value` | `Value`, `Unit`, `MinValue`, `MaxValue` |
-| `xyz.openbmc_project.State.Decorator.Availability` | `Available` |
-| `xyz.openbmc_project.Sensor.Threshold.Warning` | `WarningHigh`, `WarningAlarmHigh` |
-| `xyz.openbmc_project.Sensor.Threshold.Critical` | `CriticalHigh`, `CriticalAlarmHigh` |
-| `xyz.openbmc_project.RPi.Sensor.TestMode` | `SimulationActive`, `InjectedTemperature`, injection methods |
-
-Monitor events while warming the NTC by hand:
+Read the configuration-owned threshold and the resulting alarm:
 
 ```bash
-busctl --system monitor xyz.openbmc_project.RPi.KY013Sensor
+busctl --system get-property \
+  xyz.openbmc_project.EntityManager.RPi \
+  /xyz/openbmc_project/inventory/system/board/rpi5_thermal/KY013_Ambient \
+  xyz.openbmc_project.Configuration.RPiKY013 WarningHigh
+
+busctl --system get-property \
+  xyz.openbmc_project.RPi.KY013Sensor \
+  /xyz/openbmc_project/sensors/temperature/KY013_Ambient \
+  xyz.openbmc_project.Sensor.Threshold.Warning WarningAlarmHigh
 ```
 
-## 6. Inject reproducible test temperatures
+## 5. Reproducible injection and LED behavior
 
-Injection requires root and is stored only in RAM. A service restart always
-returns to hardware mode.
+Injection requires root and exists only in RAM. Restarting the Reactor restores
+hardware mode.
 
 ```bash
 sudo thermal_test_ctl status
@@ -208,110 +214,72 @@ sudo thermal_test_ctl set 40
 sudo thermal_test_ctl clear
 ```
 
-With the default configuration:
+Default behavior:
 
-| Injected temperature | State | LED |
-|---:|---|---|
-| `25 C` | Normal | Green |
-| `32 C` | Warning | Yellow |
-| `40 C` | Critical | Red |
-| Sensor unavailable/stale | Fault | Blinking blue |
+| Temperature/state | Published alarm | LED |
+|---|---|---|
+| Below `30 C` | No alarm | Green |
+| At/above `30 C` | Warning high | Yellow |
+| At/above `38 C` | Critical high | Red |
+| Missing/stale Sensor | Unavailable | Blinking blue |
 
-The same operation can be invoked directly with `busctl`:
+The Reactor applies `2 C` hysteresis from JSON. The policy does not know the
+numerical thresholds and cannot disagree with the Sensor's alarm state.
 
-```bash
-sudo busctl --system call \
-  xyz.openbmc_project.RPi.KY013Sensor \
-  /xyz/openbmc_project/sensors/temperature/KY013_Ambient \
-  xyz.openbmc_project.RPi.Sensor.TestMode InjectTemperature d 40.0
-```
+## 6. Dynamic configuration tests
 
-Return to hardware mode:
+Run the installed-system tests as root:
 
 ```bash
-sudo busctl --system call \
-  xyz.openbmc_project.RPi.KY013Sensor \
-  /xyz/openbmc_project/sensors/temperature/KY013_Ambient \
-  xyz.openbmc_project.RPi.Sensor.TestMode ClearInjection
-```
-
-## 7. Automated end-to-end tests
-
-```bash
+sudo ./tests/test_configuration_discovery.sh
 sudo ./tests/test_led_states.sh
 sudo ./tests/test_hysteresis.sh
+sudo ./tests/test_threshold_update.sh
+sudo ./tests/test_dynamic_sensor_creation.sh
 ```
 
-`test_led_states.sh` checks green/yellow/red output. `test_hysteresis.sh`
-verifies that the LED does not chatter near the 30 and 38 degree thresholds.
-Both scripts use a cleanup trap to restore hardware mode.
+`test_threshold_update.sh` temporarily changes `WarningHigh` to `31.5 C` and
+checks the rebuilt Sensor property. `test_dynamic_sensor_creation.sh`
+temporarily adds a second JSON entry and verifies that a second D-Bus Sensor
+appears without recompiling. Both scripts restore the original JSON with a
+trap.
 
-Test fail-safe behavior separately:
-
-```bash
-sudo systemctl stop rpi-ky013-sensor.service
-# The policy enters FAULT and flashes blue.
-sudo systemctl start rpi-ky013-sensor.service
-# The policy reconnects and resumes hardware temperature control.
-```
-
-## Threshold configuration
-
-Edit `/etc/rpi-openbmc-thermal-demo/thermal-policy.conf`:
-
-```ini
-[Threshold]
-Warm=30.0
-Critical=38.0
-Hysteresis=2.0
-```
-
-Restart both services after changing thresholds:
-
-```bash
-sudo systemctl restart rpi-ky013-sensor.service \
-    rpi-thermal-led-policy.service
-```
-
-## Temperature conversion and calibration limits
-
-The nominal module values are `R25=10 kOhm`, `Beta=3950 K`, a `10 kOhm`
-series resistor, and a `3.3 V` supply. The driver computes:
+To experiment manually, edit:
 
 ```text
-ADS1115 raw -> voltage -> NTC resistance -> lookup/interpolation -> millidegrees C
+/etc/rpi-openbmc-thermal-demo/entity-manager/rpi5_ky013_thermal_board.json
 ```
 
-The resistance table is precomputed from the Beta equation because floating
-point and `log()` cannot be used in kernel code. This establishes a valid
-nominal conversion, but it does not guarantee actual sensor accuracy. Verify
-the physical module against a reliable thermometer at approximately room,
-cool, and warm temperatures before claiming a measured error specification.
-Clone-module component values, NTC tolerance, supply voltage, ADS1115 error,
-self-heating, and divider orientation can all affect the result.
+Then watch the changes:
+
+```bash
+journalctl -f -u rpi-entity-manager.service -u rpi-ky013-sensor.service
+busctl --system tree xyz.openbmc_project.RPi.KY013Sensor
+```
+
+## Important scope statement
+
+This is an **Entity Manager-style Raspberry Pi OS lab**. It accurately teaches
+the following OpenBMC design ideas:
+
+- Hardware configuration is data rather than compiled policy.
+- Configuration publishers and hardware reactors have separate roles.
+- Sensor consumers use shared D-Bus state rather than direct C++ calls.
+- Threshold ownership belongs to the Sensor/configuration path.
+- Service loss and stale data lead to a fail-safe action.
+
+It does not claim source compatibility with every official Entity Manager JSON
+schema or replace a full OpenBMC image. A future full-OpenBMC project can reuse
+the hardware concepts while replacing the teaching Configuration Manager and
+Reactor with official Entity Manager, `dbus-sensors`, Object Mapper, bmcweb,
+Redfish, Inventory associations, and phosphor-logging.
 
 ## Resume description
 
-> Developed an OpenBMC-style thermal management demo on Raspberry Pi 5,
-> integrating a custom ADS1115 IIO provider, KY-013 hwmon consumer, OpenBMC-style
-> D-Bus sensor and threshold interfaces, event-driven thermal policy with
-> hysteresis and fail-safe handling, PWM RGB status indication, systemd
-> supervision, and privileged temperature injection for reproducible
-> hardware-in-the-loop validation.
-
-## Files
-
-```text
-rpi_openbmc_thermal_demo/
-├── kernel/                 KY-013 hwmon consumer and combined DT overlay
-├── sensor-service/         D-Bus sensor publisher and injection endpoint
-├── thermal-policy/         D-Bus subscriber and RGB LED state machine
-├── tools/                  thermal_test_ctl
-├── config/                 thresholds, timeout, and LED paths
-├── dbus/                   system-bus ownership and method policy
-├── systemd/                supervised services
-├── scripts/                installation and removal
-├── tests/                  unit, LED, and hysteresis tests
-├── CMakeLists.txt
-└── Makefile
-```
+> Upgraded a Raspberry Pi 5 OpenBMC-style thermal demo from static settings to
+> an Entity Manager-style, configuration-driven architecture. Implemented JSON
+> hardware configuration publication, dynamic D-Bus Sensor creation, hwmon
+> discovery, warning/critical alarms with hysteresis, alarm-driven PWM RGB LED
+> policy, fail-safe stale-publisher handling, systemd supervision, and
+> reproducible hardware-in-the-loop tests for threshold updates and dynamic
+> Sensor addition.

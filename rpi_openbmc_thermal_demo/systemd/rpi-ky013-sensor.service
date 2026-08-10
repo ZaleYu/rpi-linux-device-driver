@@ -1,11 +1,11 @@
 [Unit]
-Description=KY-013 OpenBMC-style D-Bus Sensor
-After=dbus.service systemd-modules-load.service
-Requires=dbus.service
+Description=KY-013 Entity Manager-driven Sensor Reactor
+After=rpi-entity-manager.service systemd-modules-load.service
+Requires=dbus.service rpi-entity-manager.service
 
 [Service]
 Type=notify
-ExecStart=/usr/local/bin/ky013_sensor_service /etc/rpi-openbmc-thermal-demo/thermal-policy.conf
+ExecStart=/usr/local/bin/ky013_sensor_reactor
 Restart=on-failure
 RestartSec=2
 User=root

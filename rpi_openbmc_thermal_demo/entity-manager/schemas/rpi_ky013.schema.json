@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RPiKY013 Entity Manager-style expose",
+  "type": "object",
+  "required": ["Name", "Type", "Probe", "Exposes"],
+  "properties": {
+    "Name": { "type": "string", "minLength": 1 },
+    "Type": { "const": "Board" },
+    "Probe": { "type": "string" },
+    "Exposes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Name", "Type", "HwmonName", "Input", "Thresholds"],
+        "properties": {
+          "Name": { "type": "string", "minLength": 1 },
+          "Type": { "const": "RPiKY013" },
+          "HwmonName": { "type": "string", "minLength": 1 },
+          "Input": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+          "PowerState": { "type": "string" },
+          "Hysteresis": { "type": "number", "minimum": 0 },
+          "MinValue": { "type": "number" },
+          "MaxValue": { "type": "number" },
+          "Thresholds": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["Direction", "Name", "Severity", "Value"],
+              "properties": {
+                "Direction": { "const": "greater than" },
+                "Name": { "type": "string" },
+                "Severity": { "enum": [0, 1] },
+                "Value": { "type": "number" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

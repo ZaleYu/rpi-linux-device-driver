@@ -8,16 +8,18 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
+
+namespace {
 
 class LedPolicy {
   public:
     explicit LedPolicy(const std::string& configPath) :
         config_(thermal::readConfig(configPath)),
-        machine_(thermal::configNumber<double>(config_, "Threshold.Warm", 30.0),
-                 thermal::configNumber<double>(config_, "Threshold.Critical", 38.0),
-                 thermal::configNumber<double>(config_, "Threshold.Hysteresis", 2.0)),
+        sensorObject_(getString("Sensor.ObjectPath",
+                                thermal::kDefaultSensorObject)),
         timeoutSeconds_(thermal::configNumber<int>(
             config_, "Timing.SensorTimeoutSeconds", 5)),
         brightness_(thermal::configNumber<int>(config_, "LED.Brightness", 255)),
@@ -28,8 +30,9 @@ class LedPolicy {
         bluePath_(getString("LED.BluePath",
                            "/sys/class/leds/rpi_rgb_pwm:blue/brightness"))
     {
-        if (timeoutSeconds_ < 1 || brightness_ < 1 || brightness_ > 255)
-            throw std::invalid_argument("invalid timing or LED configuration");
+        if (timeoutSeconds_ < 1 || brightness_ < 1 || brightness_ > 255 ||
+            sensorObject_.empty() || sensorObject_.front() != '/')
+            throw std::invalid_argument("invalid policy configuration");
     }
 
     ~LedPolicy()
@@ -48,22 +51,22 @@ class LedPolicy {
         check(sd_bus_default_system(&bus_), "connect to system bus");
         check(sd_bus_attach_event(bus_, event_, SD_EVENT_PRIORITY_NORMAL),
               "attach D-Bus to event loop");
-        check(sd_bus_match_signal(bus_, &propertiesSlot_, thermal::kService,
-                                  thermal::kObject,
+        check(sd_bus_match_signal(bus_, &propertiesSlot_,
+                                  thermal::kSensorService,
+                                  sensorObject_.c_str(),
                                   "org.freedesktop.DBus.Properties",
                                   "PropertiesChanged", onPropertiesChanged,
                                   this), "subscribe to sensor properties");
-        check(sd_bus_match_signal(bus_, &ownerSlot_,
-                                  "org.freedesktop.DBus",
+        check(sd_bus_match_signal(bus_, &ownerSlot_, "org.freedesktop.DBus",
                                   "/org/freedesktop/DBus",
                                   "org.freedesktop.DBus", "NameOwnerChanged",
                                   onNameOwnerChanged, this),
-              "subscribe to service ownership");
-
+              "subscribe to sensor ownership");
         refreshProperties();
         armTimer(1);
         sd_notify(0, "READY=1");
-        std::cout << "thermal LED policy ready\n";
+        std::cout << "thermal LED alarm consumer ready for " << sensorObject_
+                  << '\n';
         return sd_event_loop(event_);
     }
 
@@ -127,23 +130,17 @@ class LedPolicy {
     void evaluate()
     {
         const auto now = std::chrono::steady_clock::now();
-        const bool stale = !receivedValue_ ||
+        const bool stale = !receivedHeartbeat_ ||
             std::chrono::duration_cast<std::chrono::seconds>(now - lastUpdate_)
                     .count() > timeoutSeconds_;
-        if (!available_ || stale) {
-            applyState(machine_.fault());
-            return;
-        }
-        faultBlinkOn_ = false;
-        applyState(machine_.update(value_));
-    }
-
-    bool getDoubleProperty(const char* interface, const char* property,
-                           double& value)
-    {
-        return sd_bus_get_property_trivial(bus_, thermal::kService,
-                                           thermal::kObject, interface,
-                                           property, nullptr, 'd', &value) >= 0;
+        if (!available_ || stale)
+            applyState(thermal::State::fault);
+        else if (criticalAlarm_)
+            applyState(thermal::State::critical);
+        else if (warningAlarm_)
+            applyState(thermal::State::warning);
+        else
+            applyState(thermal::State::normal);
     }
 
     bool getBoolProperty(const char* interface, const char* property,
@@ -151,8 +148,8 @@ class LedPolicy {
     {
         int raw = 0;
         const int rc = sd_bus_get_property_trivial(
-            bus_, thermal::kService, thermal::kObject, interface, property,
-            nullptr, 'b', &raw);
+            bus_, thermal::kSensorService, sensorObject_.c_str(), interface,
+            property, nullptr, 'b', &raw);
         if (rc < 0)
             return false;
         value = raw != 0;
@@ -161,73 +158,37 @@ class LedPolicy {
 
     void refreshProperties()
     {
-        double value = 0.0;
         bool available = false;
-        if (getDoubleProperty(thermal::kValueInterface, "Value", value) &&
-            getBoolProperty(thermal::kAvailabilityInterface, "Available",
-                            available)) {
-            value_ = value;
+        bool warning = false;
+        bool critical = false;
+        double heartbeat = 0.0;
+        const bool ok = getBoolProperty(thermal::kAvailabilityInterface,
+                                        "Available", available) &&
+            getBoolProperty(thermal::kWarningInterface, "WarningAlarmHigh",
+                            warning) &&
+            getBoolProperty(thermal::kCriticalInterface, "CriticalAlarmHigh",
+                            critical) &&
+            sd_bus_get_property_trivial(
+                bus_, thermal::kSensorService, sensorObject_.c_str(),
+                thermal::kValueInterface, "Value", nullptr, 'd',
+                &heartbeat) >= 0;
+        if (ok) {
             available_ = available;
-            receivedValue_ = true;
+            warningAlarm_ = warning;
+            criticalAlarm_ = critical;
+            receivedHeartbeat_ = true;
             lastUpdate_ = std::chrono::steady_clock::now();
         } else {
             available_ = false;
-            receivedValue_ = false;
+            receivedHeartbeat_ = false;
         }
         evaluate();
     }
 
-    static int onPropertiesChanged(sd_bus_message* message, void* userdata,
+    static int onPropertiesChanged(sd_bus_message*, void* userdata,
                                    sd_bus_error*)
     {
-        auto* self = static_cast<LedPolicy*>(userdata);
-        const char* interface = nullptr;
-        int rc = sd_bus_message_read(message, "s", &interface);
-        if (rc < 0 || (std::string(interface) != thermal::kValueInterface &&
-                       std::string(interface) !=
-                           thermal::kAvailabilityInterface))
-            return rc < 0 ? rc : 0;
-
-        rc = sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "{sv}");
-        if (rc < 0)
-            return rc;
-        while ((rc = sd_bus_message_enter_container(
-                    message, SD_BUS_TYPE_DICT_ENTRY, "sv")) > 0) {
-            const char* key = nullptr;
-            rc = sd_bus_message_read(message, "s", &key);
-            if (rc < 0)
-                return rc;
-            rc = sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT,
-                                                nullptr);
-            if (rc < 0)
-                return rc;
-            if (std::string(key) == "Value") {
-                rc = sd_bus_message_read(message, "d", &self->value_);
-                self->receivedValue_ = rc >= 0;
-            } else if (std::string(key) == "Available") {
-                int raw = 0;
-                rc = sd_bus_message_read(message, "b", &raw);
-                self->available_ = raw != 0;
-            } else {
-                rc = sd_bus_message_skip(message, nullptr);
-            }
-            if (rc < 0)
-                return rc;
-            rc = sd_bus_message_exit_container(message);
-            if (rc < 0)
-                return rc;
-            rc = sd_bus_message_exit_container(message);
-            if (rc < 0)
-                return rc;
-        }
-        if (rc < 0)
-            return rc;
-        rc = sd_bus_message_exit_container(message);
-        if (rc < 0)
-            return rc;
-
-        self->lastUpdate_ = std::chrono::steady_clock::now();
-        self->evaluate();
+        static_cast<LedPolicy*>(userdata)->refreshProperties();
         return 0;
     }
 
@@ -242,11 +203,11 @@ class LedPolicy {
                                            &newOwner);
         if (rc < 0)
             return rc;
-        if (std::string(name) != thermal::kService)
+        if (std::strcmp(name, thermal::kSensorService) != 0)
             return 0;
         if (!newOwner || !*newOwner) {
             self->available_ = false;
-            self->receivedValue_ = false;
+            self->receivedHeartbeat_ = false;
             self->evaluate();
         } else {
             self->refreshProperties();
@@ -258,11 +219,11 @@ class LedPolicy {
     {
         uint64_t now = 0;
         check(sd_event_now(event_, CLOCK_MONOTONIC, &now), "read event time");
-        if (!timer_) {
+        if (!timer_)
             check(sd_event_add_time(event_, &timer_, CLOCK_MONOTONIC,
                                     now + delayUsec, 1000, onTimer, this),
                   "create policy timer");
-        } else {
+        else {
             check(sd_event_source_set_time(timer_, now + delayUsec),
                   "set policy timer");
             check(sd_event_source_set_enabled(timer_, SD_EVENT_ONESHOT),
@@ -279,27 +240,28 @@ class LedPolicy {
     }
 
     std::map<std::string, std::string> config_;
-    thermal::ThresholdMachine machine_;
+    std::string sensorObject_;
     int timeoutSeconds_;
     int brightness_;
     std::string redPath_;
     std::string greenPath_;
     std::string bluePath_;
-
     sd_bus* bus_ = nullptr;
     sd_event* event_ = nullptr;
     sd_event_source* timer_ = nullptr;
     sd_bus_slot* propertiesSlot_ = nullptr;
     sd_bus_slot* ownerSlot_ = nullptr;
-
-    double value_ = 0.0;
     bool available_ = false;
-    bool receivedValue_ = false;
+    bool warningAlarm_ = false;
+    bool criticalAlarm_ = false;
+    bool receivedHeartbeat_ = false;
     bool faultBlinkOn_ = false;
     thermal::State lastApplied_ = thermal::State::fault;
     std::chrono::steady_clock::time_point lastUpdate_ =
         std::chrono::steady_clock::now();
 };
+
+} // namespace
 
 int main(int argc, char** argv)
 {
